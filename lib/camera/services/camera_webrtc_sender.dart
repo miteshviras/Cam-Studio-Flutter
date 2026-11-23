@@ -15,6 +15,8 @@ class CameraWebRTCSender extends ChangeNotifier {
   MediaStreamTrack? _localVideoTrack;
   bool _isInitialized = false;
   bool _isFrontCamera = false;
+  bool _isRemoteDescriptionSet = false;
+  final List<RTCIceCandidate> _pendingRemoteCandidates = [];
 
   bool get isInitialized => _isInitialized;
   bool get isFrontCamera => _isFrontCamera;
@@ -23,6 +25,10 @@ class CameraWebRTCSender extends ChangeNotifier {
     signalingClient.onAnswerReceived = _handleRemoteAnswer;
     signalingClient.onCandidateReceived = _handleRemoteCandidate;
     signalingClient.onProfileChanged = _handleProfileChanged;
+    signalingClient.onRequestOfferReceived = () {
+      debugPrint('Camera received requestOffer from host. Re-negotiating stream...');
+      startStreaming(forceRestart: true);
+    };
   }
 
   Future<void> initialize() async {
@@ -33,11 +39,6 @@ class CameraWebRTCSender extends ChangeNotifier {
     final Map<String, dynamic> mediaConstraints = {
       'audio': true,
       'video': {
-        'mandatory': {
-          'minWidth': '640',
-          'minHeight': '360',
-          'minFrameRate': '20',
-        },
         'facingMode': 'environment',
         'optional': [],
       },
@@ -45,18 +46,37 @@ class CameraWebRTCSender extends ChangeNotifier {
 
     try {
       _localStream = await navigator.mediaDevices.getUserMedia(mediaConstraints);
+    } catch (e) {
+      debugPrint('Error starting media capture with environment: $e. Trying default...');
+      try {
+        _localStream = await navigator.mediaDevices.getUserMedia({
+          'audio': true,
+          'video': true,
+        });
+      } catch (e2) {
+        debugPrint('Fatal error starting media capture: $e2');
+      }
+    }
+
+    if (_localStream != null) {
       localRenderer.srcObject = _localStream;
       _localVideoTrack = _localStream!.getVideoTracks().firstOrNull;
 
       await _createPeerConnection();
       _isInitialized = true;
       notifyListeners();
-    } catch (e) {
-      debugPrint('Error starting media capture: $e');
     }
   }
 
   Future<void> _createPeerConnection() async {
+    _isRemoteDescriptionSet = false;
+    _pendingRemoteCandidates.clear();
+
+    if (_peerConnection != null) {
+      await _peerConnection!.close();
+      _peerConnection = null;
+    }
+
     final Map<String, dynamic> configuration = {
       'iceServers': [],
       'sdpSemantics': 'unified-plan',
@@ -81,10 +101,13 @@ class CameraWebRTCSender extends ChangeNotifier {
     }
   }
 
-  Future<void> startStreaming() async {
-    if (_peerConnection == null) return;
-
+  Future<void> startStreaming({bool forceRestart = false}) async {
     try {
+      if (forceRestart || _peerConnection == null) {
+        await _createPeerConnection();
+      }
+      if (_peerConnection == null) return;
+
       final RTCSessionDescription offer = await _peerConnection!.createOffer({
         'offerToReceiveVideo': 0,
         'offerToReceiveAudio': 0,
@@ -103,6 +126,17 @@ class CameraWebRTCSender extends ChangeNotifier {
     try {
       final description = RTCSessionDescription(sdp, sdpType);
       await _peerConnection!.setRemoteDescription(description);
+      _isRemoteDescriptionSet = true;
+
+      // Drain queued ICE candidates
+      for (final candidate in _pendingRemoteCandidates) {
+        try {
+          await _peerConnection!.addCandidate(candidate);
+        } catch (e) {
+          debugPrint('Error adding queued remote candidate on camera: $e');
+        }
+      }
+      _pendingRemoteCandidates.clear();
 
       // Apply initial profile
       await applyProfile(signalingClient.currentProfile);
@@ -116,13 +150,15 @@ class CameraWebRTCSender extends ChangeNotifier {
     String? sdpMid,
     int? sdpMLineIndex,
   ) async {
-    if (_peerConnection == null) return;
-    try {
-      await _peerConnection!.addCandidate(
-        RTCIceCandidate(candidate, sdpMid, sdpMLineIndex),
-      );
-    } catch (e) {
-      debugPrint('Error adding remote candidate: $e');
+    final iceCandidate = RTCIceCandidate(candidate, sdpMid, sdpMLineIndex);
+    if (_peerConnection != null && _isRemoteDescriptionSet) {
+      try {
+        await _peerConnection!.addCandidate(iceCandidate);
+      } catch (e) {
+        debugPrint('Error adding remote candidate on camera: $e');
+      }
+    } else {
+      _pendingRemoteCandidates.add(iceCandidate);
     }
   }
 

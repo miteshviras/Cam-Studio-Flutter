@@ -21,6 +21,7 @@ typedef OnCandidateCallback = Future<void> Function(
   int? sdpMLineIndex,
 );
 typedef OnPeerDisconnectCallback = void Function(String cameraId);
+typedef OnPeerJoinedCallback = void Function(String cameraId);
 
 class HostSignalingServer extends ChangeNotifier {
   HttpServer? _server;
@@ -35,6 +36,7 @@ class HostSignalingServer extends ChangeNotifier {
   OnOfferCallback? onOfferReceived;
   OnCandidateCallback? onCandidateReceived;
   OnPeerDisconnectCallback? onPeerDisconnected;
+  OnPeerJoinedCallback? onPeerJoined;
 
   String get otp => _otp;
   String? get hostIp => _hostIp;
@@ -200,6 +202,8 @@ class HostSignalingServer extends ChangeNotifier {
 
     _broadcastCameraList();
     notifyListeners();
+
+    onPeerJoined?.call(deviceId);
 
     return deviceId;
   }

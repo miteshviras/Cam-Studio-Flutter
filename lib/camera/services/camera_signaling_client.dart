@@ -21,6 +21,7 @@ class CameraSignalingClient extends ChangeNotifier {
   Function(bool isLive)? onTallyChanged;
   Function(StreamProfileMode profile)? onProfileChanged;
   Function(String newName)? onRenamed;
+  VoidCallback? onRequestOfferReceived;
   VoidCallback? onDisconnected;
 
   String? get deviceId => _deviceId;
@@ -148,6 +149,10 @@ class CameraSignalingClient extends ChangeNotifier {
 
       case SignalType.disconnect:
         _handleDisconnect();
+        break;
+
+      case SignalType.requestOffer:
+        onRequestOfferReceived?.call();
         break;
 
       default:

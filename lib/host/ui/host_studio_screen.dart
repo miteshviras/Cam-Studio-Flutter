@@ -11,11 +11,13 @@ import '../services/host_webrtc_manager.dart';
 class HostStudioScreen extends StatefulWidget {
   final HostSignalingServer signalingServer;
   final HostDiscoveryService discoveryService;
+  final HostWebRTCManager webrtcManager;
 
   const HostStudioScreen({
     super.key,
     required this.signalingServer,
     required this.discoveryService,
+    required this.webrtcManager,
   });
 
   @override
@@ -23,23 +25,20 @@ class HostStudioScreen extends StatefulWidget {
 }
 
 class _HostStudioScreenState extends State<HostStudioScreen> {
-  late final HostWebRTCManager _webrtcManager;
-
   @override
   void initState() {
     super.initState();
-    _webrtcManager = HostWebRTCManager(signalingServer: widget.signalingServer);
-  }
-
-  @override
-  void dispose() {
-    _webrtcManager.dispose();
-    super.dispose();
+    // For any camera that is already connected but doesn't have an active stream yet, request offer
+    for (final cam in widget.signalingServer.cameras) {
+      if (widget.webrtcManager.getRenderer(cam.id)?.srcObject == null) {
+        widget.webrtcManager.requestOffer(cam.id);
+      }
+    }
   }
 
   void _switchLive(String cameraId) {
     widget.signalingServer.setLiveCamera(cameraId);
-    _webrtcManager.updateAudioRouting(cameraId);
+    widget.webrtcManager.updateAudioRouting(cameraId);
   }
 
   Future<void> _showRenameDialog(CameraPeer peer) async {
@@ -101,16 +100,16 @@ class _HostStudioScreenState extends State<HostStudioScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([widget.signalingServer, _webrtcManager]),
+      listenable: Listenable.merge([widget.signalingServer, widget.webrtcManager]),
       builder: (context, _) {
         final liveId = widget.signalingServer.liveCameraId;
         final livePeer = liveId != null ? widget.signalingServer.getCamera(liveId) : null;
-        final liveRenderer = liveId != null ? _webrtcManager.getRenderer(liveId) : null;
+        final liveRenderer = liveId != null ? widget.webrtcManager.getRenderer(liveId) : null;
         final totalCameras = widget.signalingServer.cameras.length;
 
         return FScaffold(
           header: FHeader.nested(
-            title: const Text('Studio Switcher'),
+            title: const Text('Studio'),
             prefixes: [
               FHeaderAction.back(
                 onPress: () => Navigator.of(context).pop(),
@@ -283,10 +282,15 @@ class _HostStudioScreenState extends State<HostStudioScreen> {
 
                       if (peer != null) {
                         final isLive = peer.id == liveId;
-                        final renderer = _webrtcManager.getRenderer(peer.id);
+                        final renderer = widget.webrtcManager.getRenderer(peer.id);
 
                         return GestureDetector(
-                          onTap: () => _switchLive(peer!.id),
+                          onTap: () {
+                            _switchLive(peer!.id);
+                            if (renderer?.srcObject == null) {
+                              widget.webrtcManager.requestOffer(peer.id);
+                            }
+                          },
                           child: Container(
                             decoration: BoxDecoration(
                               color: const Color(0xFF18181B),

@@ -7,6 +7,7 @@ import '../../core/constants.dart';
 import '../../core/models/camera_peer.dart';
 import '../services/host_discovery_service.dart';
 import '../services/host_signaling_server.dart';
+import '../services/host_webrtc_manager.dart';
 import 'host_studio_screen.dart';
 
 class HostLobbyScreen extends StatefulWidget {
@@ -19,11 +20,13 @@ class HostLobbyScreen extends StatefulWidget {
 class _HostLobbyScreenState extends State<HostLobbyScreen> {
   final HostDiscoveryService _discoveryService = HostDiscoveryService();
   final HostSignalingServer _signalingServer = HostSignalingServer();
+  late final HostWebRTCManager _webrtcManager;
   bool _isInitializing = true;
 
   @override
   void initState() {
     super.initState();
+    _webrtcManager = HostWebRTCManager(signalingServer: _signalingServer);
     _initHost();
   }
 
@@ -43,6 +46,7 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
     WakelockPlus.disable();
     _discoveryService.stopBroadcast();
     _signalingServer.stop();
+    _webrtcManager.dispose();
     super.dispose();
   }
 
@@ -128,7 +132,7 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
                 variant: _discoveryService.isBroadcasting
                     ? FBadgeVariant.primary
                     : FBadgeVariant.secondary,
-                child: Text(_discoveryService.isBroadcasting ? 'BROADCASTING' : 'OFFLINE'),
+                child: Text(_discoveryService.isBroadcasting ? 'ONLINE' : 'OFFLINE'),
               ),
             ],
           ),
@@ -382,6 +386,7 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
                                     pageBuilder: (context, anim, secondaryAnim) => HostStudioScreen(
                                       signalingServer: _signalingServer,
                                       discoveryService: _discoveryService,
+                                      webrtcManager: _webrtcManager,
                                     ),
                                     transitionsBuilder: (context, anim, secondaryAnim, child) =>
                                         FadeTransition(opacity: anim, child: child),

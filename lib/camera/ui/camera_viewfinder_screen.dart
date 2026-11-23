@@ -179,7 +179,7 @@ class _CameraViewfinderScreenState extends State<CameraViewfinderScreen> {
                             ),
                           ),
                           Text(
-                            isLive ? 'LIVE • ON AIR' : 'STANDBY (PREVIEW)',
+                            isLive ? 'LIVE • ON AIR' : 'STANDBY',
                             style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                         ],

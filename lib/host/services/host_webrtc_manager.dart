@@ -9,17 +9,37 @@ class HostWebRTCManager extends ChangeNotifier {
   final HostSignalingServer signalingServer;
   final Map<String, RTCPeerConnection> _peerConnections = {};
   final Map<String, RTCVideoRenderer> _renderers = {};
+  final Map<String, List<RTCIceCandidate>> _pendingCandidates = {};
+  final Set<String> _remoteDescriptionsSet = {};
 
   HostWebRTCManager({required this.signalingServer}) {
     signalingServer.onOfferReceived = handleOffer;
     signalingServer.onCandidateReceived = handleCandidate;
     signalingServer.onPeerDisconnected = handlePeerDisconnect;
+    signalingServer.onPeerJoined = handlePeerJoined;
+  }
+
+  void handlePeerJoined(String cameraId) {
+    debugPrint('Host detected peer joined: $cameraId. Requesting offer if needed...');
+    requestOffer(cameraId);
   }
 
   RTCVideoRenderer? getRenderer(String cameraId) => _renderers[cameraId];
 
+  void requestOffer(String cameraId) {
+    signalingServer.sendToCamera(
+      cameraId,
+      const SignalMessage(
+        type: SignalType.requestOffer,
+        payload: {},
+      ),
+    );
+  }
+
   Future<void> handleOffer(String cameraId, String sdp, String sdpType) async {
     try {
+      debugPrint('Host received WebRTC offer from $cameraId');
+
       // 1. Prepare or retrieve renderer for this camera
       RTCVideoRenderer renderer;
       if (_renderers.containsKey(cameraId)) {
@@ -30,10 +50,16 @@ class HostWebRTCManager extends ChangeNotifier {
         _renderers[cameraId] = renderer;
       }
 
-      // Attach renderer to peer model in signaling server
       final peer = signalingServer.getCamera(cameraId);
       if (peer != null) {
         peer.renderer = renderer;
+      }
+
+      // Close previous connection if exists for this camera
+      if (_peerConnections.containsKey(cameraId)) {
+        await _peerConnections[cameraId]?.close();
+        _peerConnections.remove(cameraId);
+        _remoteDescriptionsSet.remove(cameraId);
       }
 
       // 2. Setup RTCPeerConnection (Pure local network, no public STUN/TURN needed)
@@ -63,8 +89,9 @@ class HostWebRTCManager extends ChangeNotifier {
         }
       };
 
-      // Handle Remote Stream / Tracks
+      // Handle Remote Stream via both onTrack and onAddStream for maximum cross-platform compatibility
       pc.onTrack = (RTCTrackEvent event) {
+        debugPrint('Host onTrack received for $cameraId: streams=${event.streams.length}');
         if (event.streams.isNotEmpty) {
           renderer.srcObject = event.streams[0];
           _applyAudioRouting(event.streams[0], cameraId);
@@ -72,15 +99,45 @@ class HostWebRTCManager extends ChangeNotifier {
         }
       };
 
-      // 3. Set Remote Offer & Create Answer
+      pc.onAddStream = (MediaStream stream) {
+        debugPrint('Host onAddStream received for $cameraId');
+        renderer.srcObject = stream;
+        _applyAudioRouting(stream, cameraId);
+        notifyListeners();
+      };
+
+      pc.onConnectionState = (state) {
+        debugPrint('Host PC Connection State for $cameraId: $state');
+      };
+
+      pc.onIceConnectionState = (state) {
+        debugPrint('Host PC ICE State for $cameraId: $state');
+      };
+
+      // 3. Set Remote Offer
       await pc.setRemoteDescription(RTCSessionDescription(sdp, sdpType));
+      _remoteDescriptionsSet.add(cameraId);
+
+      // Drain any queued ICE candidates that arrived before remote description was set
+      if (_pendingCandidates.containsKey(cameraId)) {
+        final queued = _pendingCandidates.remove(cameraId)!;
+        for (final candidate in queued) {
+          try {
+            await pc.addCandidate(candidate);
+          } catch (e) {
+            debugPrint('Error adding queued candidate: $e');
+          }
+        }
+      }
+
+      // 4. Create Answer & Set Local Description
       final RTCSessionDescription answer = await pc.createAnswer({
         'offerToReceiveVideo': 1,
         'offerToReceiveAudio': 1,
       });
       await pc.setLocalDescription(answer);
 
-      // 4. Send Answer to Camera
+      // 5. Send Answer to Camera
       signalingServer.sendToCamera(
         cameraId,
         SignalMessage.webrtcAnswer(
@@ -103,14 +160,17 @@ class HostWebRTCManager extends ChangeNotifier {
     int? sdpMLineIndex,
   ) async {
     final pc = _peerConnections[cameraId];
-    if (pc != null) {
+    final iceCandidate = RTCIceCandidate(candidate, sdpMid, sdpMLineIndex);
+
+    if (pc != null && _remoteDescriptionsSet.contains(cameraId)) {
       try {
-        await pc.addCandidate(
-          RTCIceCandidate(candidate, sdpMid, sdpMLineIndex),
-        );
+        await pc.addCandidate(iceCandidate);
       } catch (e) {
         debugPrint('Error adding candidate for $cameraId: $e');
       }
+    } else {
+      // Queue candidate until setRemoteDescription completes
+      _pendingCandidates.putIfAbsent(cameraId, () => []).add(iceCandidate);
     }
   }
 
@@ -137,6 +197,9 @@ class HostWebRTCManager extends ChangeNotifier {
   }
 
   Future<void> handlePeerDisconnect(String cameraId) async {
+    _remoteDescriptionsSet.remove(cameraId);
+    _pendingCandidates.remove(cameraId);
+
     final pc = _peerConnections.remove(cameraId);
     await pc?.close();
 
@@ -148,6 +211,9 @@ class HostWebRTCManager extends ChangeNotifier {
 
   @override
   Future<void> dispose() async {
+    _remoteDescriptionsSet.clear();
+    _pendingCandidates.clear();
+
     for (final pc in _peerConnections.values) {
       await pc.close();
     }

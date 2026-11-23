@@ -232,4 +232,11 @@ class SignalMessage {
       },
     );
   }
+
+  static SignalMessage requestOffer() {
+    return const SignalMessage(
+      type: SignalType.requestOffer,
+      payload: {},
+    );
+  }
 }

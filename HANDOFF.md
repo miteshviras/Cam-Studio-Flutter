@@ -48,12 +48,31 @@
 ```bash
 # Verify static code health
 flutter analyze
-# Result: Analyzing Cam-Studio-Flutter... No issues found! (ran in ~3s)
+# Result: Analyzing Cam-Studio-Flutter... No issues found! (ran in ~3.6s)
 
-# Verify automated tests
+# Verify automated tests (Widget tests & Signal protocol unit tests)
 flutter test
-# Result: All tests passed! (1 smoke test passing)
+# Result: All tests passed! (5 tests passing)
+
+# Build debug APK
+flutter build apk --debug
+# Output: build/app/outputs/flutter-apk/app-debug.apk (installed and tested on emulator-5554)
 ```
+
+---
+
+## 5. WebRTC Stream & UI Overflow Resolution Notes
+
+1. **Host-Camera WebRTC Connection Lifecycle:**
+   - Previously, `HostWebRTCManager` was initialized only upon navigating to `HostStudioScreen`. Cameras joining from the Lobby had their `WEBRTC_OFFER` dropped, causing the multiview slot to be stuck on "Connecting".
+   - `HostWebRTCManager` is now initialized immediately in `HostLobbyScreen` and passed directly into `HostStudioScreen`. Video streams are negotiated and live right from the lobby.
+   - Added `SignalType.requestOffer` (`REQUEST_OFFER`) signaling demand: if a camera slot is opened in Studio without an active stream, the host automatically requests a fresh offer from the camera.
+   - Added ICE candidate queueing in both `CameraWebRTCSender` and `HostWebRTCManager` to prevent race conditions before `setRemoteDescription` completes.
+   - Implemented dual stream handling (`pc.onTrack` and `pc.onAddStream`) for reliable hardware cross-compatibility.
+
+2. **RenderFlex Header Overflow Fix:**
+   - In `HostLobbyScreen`, shortened status badge text from `'BROADCASTING'` to `'ONLINE'` and streamlined `Studio Switcher` header title to `'Studio'` to prevent horizontal overflow on narrow mobile devices.
+   - OTP boxes scaled with `FittedBox(fit: BoxFit.scaleDown)` with responsive 42x52 container dimensions to guarantee zero overflow across all screen sizes.
 
 ---
 
