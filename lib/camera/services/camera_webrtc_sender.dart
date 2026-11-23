@@ -1,0 +1,187 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
+
+import '../../core/constants.dart';
+import '../../core/models/stream_profile.dart';
+import 'camera_signaling_client.dart';
+
+class CameraWebRTCSender extends ChangeNotifier {
+  final CameraSignalingClient signalingClient;
+
+  RTCVideoRenderer localRenderer = RTCVideoRenderer();
+  RTCPeerConnection? _peerConnection;
+  MediaStream? _localStream;
+  MediaStreamTrack? _localVideoTrack;
+  bool _isInitialized = false;
+  bool _isFrontCamera = false;
+
+  bool get isInitialized => _isInitialized;
+  bool get isFrontCamera => _isFrontCamera;
+
+  CameraWebRTCSender({required this.signalingClient}) {
+    signalingClient.onAnswerReceived = _handleRemoteAnswer;
+    signalingClient.onCandidateReceived = _handleRemoteCandidate;
+    signalingClient.onProfileChanged = _handleProfileChanged;
+  }
+
+  Future<void> initialize() async {
+    if (_isInitialized) return;
+
+    await localRenderer.initialize();
+
+    final Map<String, dynamic> mediaConstraints = {
+      'audio': true,
+      'video': {
+        'mandatory': {
+          'minWidth': '640',
+          'minHeight': '360',
+          'minFrameRate': '20',
+        },
+        'facingMode': 'environment',
+        'optional': [],
+      },
+    };
+
+    try {
+      _localStream = await navigator.mediaDevices.getUserMedia(mediaConstraints);
+      localRenderer.srcObject = _localStream;
+      _localVideoTrack = _localStream!.getVideoTracks().firstOrNull;
+
+      await _createPeerConnection();
+      _isInitialized = true;
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Error starting media capture: $e');
+    }
+  }
+
+  Future<void> _createPeerConnection() async {
+    final Map<String, dynamic> configuration = {
+      'iceServers': [],
+      'sdpSemantics': 'unified-plan',
+    };
+
+    _peerConnection = await createPeerConnection(configuration);
+
+    _peerConnection!.onIceCandidate = (candidate) {
+      if (candidate.candidate != null) {
+        signalingClient.sendCandidate(
+          candidate.candidate!,
+          candidate.sdpMid,
+          candidate.sdpMLineIndex,
+        );
+      }
+    };
+
+    if (_localStream != null) {
+      for (final track in _localStream!.getTracks()) {
+        await _peerConnection!.addTrack(track, _localStream!);
+      }
+    }
+  }
+
+  Future<void> startStreaming() async {
+    if (_peerConnection == null) return;
+
+    try {
+      final RTCSessionDescription offer = await _peerConnection!.createOffer({
+        'offerToReceiveVideo': 0,
+        'offerToReceiveAudio': 0,
+      });
+
+      await _peerConnection!.setLocalDescription(offer);
+
+      signalingClient.sendOffer(offer.sdp!, offer.type!);
+    } catch (e) {
+      debugPrint('Error creating/sending offer: $e');
+    }
+  }
+
+  Future<void> _handleRemoteAnswer(String sdp, String sdpType) async {
+    if (_peerConnection == null) return;
+    try {
+      final description = RTCSessionDescription(sdp, sdpType);
+      await _peerConnection!.setRemoteDescription(description);
+
+      // Apply initial profile
+      await applyProfile(signalingClient.currentProfile);
+    } catch (e) {
+      debugPrint('Error setting remote answer: $e');
+    }
+  }
+
+  Future<void> _handleRemoteCandidate(
+    String candidate,
+    String? sdpMid,
+    int? sdpMLineIndex,
+  ) async {
+    if (_peerConnection == null) return;
+    try {
+      await _peerConnection!.addCandidate(
+        RTCIceCandidate(candidate, sdpMid, sdpMLineIndex),
+      );
+    } catch (e) {
+      debugPrint('Error adding remote candidate: $e');
+    }
+  }
+
+  Future<void> _handleProfileChanged(StreamProfileMode profile) async {
+    await applyProfile(profile);
+  }
+
+  Future<void> applyProfile(StreamProfileMode profile) async {
+    if (_peerConnection == null) return;
+
+    try {
+      final senders = await _peerConnection!.getSenders();
+      for (final sender in senders) {
+        if (sender.track?.kind == 'video') {
+          final params = sender.parameters;
+          if (params.encodings != null && params.encodings!.isNotEmpty) {
+            final encoding = params.encodings!.first;
+            if (profile == StreamProfileMode.program) {
+              encoding.maxBitrate = AppConstants.programBitrateKbps * 1000;
+              encoding.scaleResolutionDownBy = 1.0;
+              encoding.maxFramerate = AppConstants.programFps;
+            } else {
+              encoding.maxBitrate = AppConstants.previewBitrateKbps * 1000;
+              encoding.scaleResolutionDownBy = 2.0;
+              encoding.maxFramerate = AppConstants.previewFps;
+            }
+            await sender.setParameters(params);
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('Error setting encoding parameters: $e');
+    }
+  }
+
+  Future<void> switchCamera() async {
+    if (_localVideoTrack != null) {
+      try {
+        await Helper.switchCamera(_localVideoTrack!);
+        _isFrontCamera = !_isFrontCamera;
+        notifyListeners();
+      } catch (e) {
+        debugPrint('Error switching camera: $e');
+      }
+    }
+  }
+
+  @override
+  Future<void> dispose() async {
+    _localStream?.getTracks().forEach((track) {
+      track.stop();
+    });
+    await _localStream?.dispose();
+    _localStream = null;
+
+    await _peerConnection?.close();
+    _peerConnection = null;
+
+    await localRenderer.dispose();
+    super.dispose();
+  }
+}

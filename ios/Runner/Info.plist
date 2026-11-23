@@ -66,5 +66,16 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Cam Studio requires camera access to stream live video to the studio switcher.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Cam Studio requires microphone access to transmit live studio audio.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Cam Studio requires local network access to discover and connect cameras to the host director.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_camstudio._tcp</string>
+		<string>_bonsoir._tcp</string>
+	</array>
 </dict>
 </plist>
