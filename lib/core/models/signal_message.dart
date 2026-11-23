@@ -11,6 +11,7 @@ enum SignalType {
   tallyState,
   cameraListUpdate,
   disconnect,
+  requestOffer,
   unknown;
 
   static SignalType fromString(String type) {
@@ -35,6 +36,8 @@ enum SignalType {
         return SignalType.cameraListUpdate;
       case 'DISCONNECT':
         return SignalType.disconnect;
+      case 'REQUEST_OFFER':
+        return SignalType.requestOffer;
       default:
         return SignalType.unknown;
     }
@@ -62,6 +65,8 @@ enum SignalType {
         return 'CAMERA_LIST_UPDATE';
       case SignalType.disconnect:
         return 'DISCONNECT';
+      case SignalType.requestOffer:
+        return 'REQUEST_OFFER';
       case SignalType.unknown:
         return 'UNKNOWN';
     }

@@ -3,9 +3,23 @@ import 'package:forui/forui.dart';
 
 import '../camera/ui/camera_connect_screen.dart';
 import '../host/ui/host_lobby_screen.dart';
+import 'widgets/setup_guide_dialog.dart';
 
-class ModeSelectionScreen extends StatelessWidget {
+class ModeSelectionScreen extends StatefulWidget {
   const ModeSelectionScreen({super.key});
+
+  @override
+  State<ModeSelectionScreen> createState() => _ModeSelectionScreenState();
+}
+
+class _ModeSelectionScreenState extends State<ModeSelectionScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      showSetupGuideDialog(context, autoTriggered: true);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -13,6 +27,11 @@ class ModeSelectionScreen extends StatelessWidget {
       header: FHeader(
         title: const Text('Cam Studio'),
         suffixes: [
+          FHeaderAction(
+            icon: const Icon(FLucideIcons.circleHelp),
+            onPress: () => showSetupGuideDialog(context),
+          ),
+          const SizedBox(width: 4),
           FBadge(
             variant: FBadgeVariant.outline,
             child: const Text('v1.0'),

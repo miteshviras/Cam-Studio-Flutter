@@ -21,6 +21,7 @@ The app supports up to **8 simultaneous camera units** feeding into 1 host switc
 - **Signaling Server & Client:** `shelf: ^1.4.3`, `shelf_web_socket: ^3.0.0`, `web_socket_channel: ^3.0.3`
 - **Device Info & Permissions:** `device_info_plus: ^13.3.0`, `permission_handler: ^13.0.2`
 - **Screen Awake Control:** `wakelock_plus: ^1.8.2`
+- **Preferences & Settings:** `shared_preferences: ^2.5.6`
 - **Identifiers:** `uuid: ^4.6.0`
 
 ---
@@ -82,7 +83,9 @@ lib/
 │       ├── camera_connect_screen.dart       # Device name, discovered hosts, 6-digit FOtpField
 │       └── camera_viewfinder_screen.dart    # Fullscreen viewfinder, red/green tally border, controls
 └── screens/
-    └── mode_selection_screen.dart           # Home screen (Director / Host vs Camera Unit)
+    ├── mode_selection_screen.dart           # Home screen (Director / Host vs Camera Unit)
+    └── widgets/
+        └── setup_guide_dialog.dart          # Setup Guide modal with persistent 'Hide next time'
 ```
 
 ---

@@ -26,7 +26,9 @@ All UI elements are implemented strictly using the **Forui** (`forui: ^0.27.7`) 
 | **`FOtpField`** | 6-digit pairing code entry | Managed numeric OTP inputs with automatic submit when 6 digits are entered. |
 | **`FTextField`** | Text inputs | Controlled inputs for Device Name, Host IP fallback, and Live Camera Renaming. |
 | **`FButton`** | All actionable touch targets | Variants: `primary`, `secondary`, `outline`, `destructive`, `ghost`. Sizes: `xs`, `sm`, `md`. |
-| **`FDialog`** | Live camera rename modal | Built with `showFDialog` providing an inline rename form without leaving the stream. |
+| **`FTabs`** | Multi-role tabbed navigation | Tabbed guide switching between **Director (Host)** and **Camera Unit**. |
+| **`FSwitch`** | Preference toggles | Toggle for "Hide next time" on startup. |
+| **`FDialog`** | Modals & overlays | Built with `showFDialog` for Live Renaming and the Setup Guide modal. |
 | **`showFToast`** | Operational notifications | Non-blocking toasts for address copy confirmations, disconnects, and permission alerts. |
 
 ---
@@ -87,6 +89,15 @@ All UI elements are implemented strictly using the **Forui** (`forui: ^0.27.7`) 
   - When Standby: **2.5px solid Green border** (`#22C55E`) with `STANDBY` badge.
 - **Floating Controls (Glassmorphism):**
   - Translucent rounded bottom toolbar with `Flip Camera`, `Rename`, and `Leave` buttons.
+
+### 4.5 Setup Guide Dialog (`setup_guide_dialog.dart`)
+- **Layout:** Constrained modal dialog (`maxWidth: 500px`, `maxHeight: 460px`) preventing viewport overflow.
+- **Header:** Video icon, title, and local network Wi-Fi/Hotspot banner.
+- **Role Tabs:** `FTabs` switching between **Director (Host)** and **Camera Unit**, each rendering numbered circular step badges with concise operational descriptions.
+- **Footer Controls:**
+  - `FSwitch` toggle: *"Hide next time"* (backed by `shared_preferences`).
+  - `FButton(size: sm)`: *"Got it!"* action to dismiss.
+- **Persistent Header Access:** A Help icon button (`FLucideIcons.circleHelp`) in `ModeSelectionScreen`'s header allows reopening the guide at any time.
 
 ---
 

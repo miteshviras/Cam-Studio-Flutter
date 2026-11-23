@@ -160,33 +160,37 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
                                     ),
                                   ),
                                   const SizedBox(height: 12),
-                                  // 6-digit styled OTP boxes
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: otp.split('').map((digit) {
-                                      return Container(
-                                        width: 44,
-                                        height: 54,
-                                        margin: const EdgeInsets.symmetric(horizontal: 4),
-                                        decoration: BoxDecoration(
-                                          color: context.theme.colors.secondary,
-                                          borderRadius: BorderRadius.circular(8),
-                                          border: Border.all(
-                                            color: context.theme.colors.border,
-                                            width: 1.5,
+                                  // 6-digit styled OTP boxes (wrapped in FittedBox to prevent any RenderFlex overflow on small screens)
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: List.generate(6, (index) {
+                                        final digit = index < otp.length ? otp[index] : '-';
+                                        return Container(
+                                          width: 42,
+                                          height: 52,
+                                          margin: const EdgeInsets.symmetric(horizontal: 3),
+                                          decoration: BoxDecoration(
+                                            color: context.theme.colors.secondary,
+                                            borderRadius: BorderRadius.circular(8),
+                                            border: Border.all(
+                                              color: context.theme.colors.border,
+                                              width: 1.5,
+                                            ),
                                           ),
-                                        ),
-                                        alignment: Alignment.center,
-                                        child: Text(
-                                          digit,
-                                          style: const TextStyle(
-                                            fontSize: 26,
-                                            fontWeight: FontWeight.bold,
-                                            fontFamily: 'monospace',
+                                          alignment: Alignment.center,
+                                          child: Text(
+                                            digit,
+                                            style: const TextStyle(
+                                              fontSize: 24,
+                                              fontWeight: FontWeight.bold,
+                                              fontFamily: 'monospace',
+                                            ),
                                           ),
-                                        ),
-                                      );
-                                    }).toList(),
+                                        );
+                                      }),
+                                    ),
                                   ),
                                   const SizedBox(height: 16),
                                   Text(
@@ -343,7 +347,7 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
                                                 ),
                                               ),
                                               Text(
-                                                'ID: ${peer.id.substring(0, peer.id.length > 8 ? 8 : peer.id.length)}â€¢ Ready for Live',
+                                                'ID: ${peer.id.substring(0, peer.id.length > 8 ? 8 : peer.id.length)} • Ready for Live',
                                                 style: TextStyle(
                                                   fontSize: 12,
                                                   color: context.theme.colors.mutedForeground,

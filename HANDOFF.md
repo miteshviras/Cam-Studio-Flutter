@@ -24,6 +24,7 @@
 | **Real-time Tally Feedback** | Complete | Viewfinder displays thick Red border (`#EF4444`) when Live (`ON AIR`) vs Green border (`#22C55E`) when Standby. |
 | **Hardware Camera Controls** | Complete | Front/back camera toggle (`Helper.switchCamera`) directly from the live viewfinder. |
 | **Screen Wake Lock** | Complete | `WakelockPlus.enable()` prevents device screens from sleeping during live shoots. |
+| **In-App Setup Guide** | Complete | Tabbed instructions for Host and Camera Unit with persistent 'Hide next time' via `shared_preferences` and Help icon in header. |
 
 ---
 

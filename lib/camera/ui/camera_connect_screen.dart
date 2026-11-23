@@ -297,16 +297,19 @@ class _CameraConnectScreenState extends State<CameraConnectScreen> {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        FOtpField(
-                          control: FOtpFieldControl.managed(
-                            onChange: (val) {
-                              _otp = val.text;
-                              if (val.text.length == 6) {
-                                _connect();
-                              }
-                            },
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: FOtpField(
+                            control: FOtpFieldControl.managed(
+                              onChange: (val) {
+                                _otp = val.text;
+                                if (val.text.length == 6) {
+                                  _connect();
+                                }
+                              },
+                            ),
+                            autofocus: true,
                           ),
-                          autofocus: true,
                         ),
                       ],
                     ),
