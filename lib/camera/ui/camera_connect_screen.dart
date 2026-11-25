@@ -36,6 +36,8 @@ class _CameraConnectScreenState extends State<CameraConnectScreen> {
     super.initState();
     _initDeviceName();
     _discoveryService.startDiscovery();
+    // Scanner first; backing out of it lands on the manual form below.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openQrScanner());
   }
 
   Future<void> _initDeviceName() async {
@@ -438,7 +440,6 @@ class _CameraConnectScreenState extends State<CameraConnectScreen> {
                                 }
                               },
                             ),
-                            autofocus: true,
                           ),
                         ),
                       ],
