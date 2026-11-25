@@ -39,6 +39,11 @@ class CameraWebRTCSender extends ChangeNotifier {
     final Map<String, dynamic> mediaConstraints = {
       'audio': true,
       'video': {
+        'mandatory': {
+          'minWidth': '1280',
+          'minHeight': '720',
+          'minFrameRate': '30',
+        },
         'facingMode': 'environment',
         'optional': [],
       },
@@ -51,7 +56,14 @@ class CameraWebRTCSender extends ChangeNotifier {
       try {
         _localStream = await navigator.mediaDevices.getUserMedia({
           'audio': true,
-          'video': true,
+          'video': {
+            'mandatory': {
+              'minWidth': '640',
+              'minHeight': '480',
+              'minFrameRate': '30',
+            },
+            'optional': [],
+          },
         });
       } catch (e2) {
         debugPrint('Fatal error starting media capture: $e2');
@@ -78,7 +90,9 @@ class CameraWebRTCSender extends ChangeNotifier {
     }
 
     final Map<String, dynamic> configuration = {
-      'iceServers': [],
+      'iceServers': [
+        {'urls': 'stun:stun.l.google.com:19302'},
+      ],
       'sdpSemantics': 'unified-plan',
     };
 
@@ -182,7 +196,7 @@ class CameraWebRTCSender extends ChangeNotifier {
               encoding.maxFramerate = AppConstants.programFps;
             } else {
               encoding.maxBitrate = AppConstants.previewBitrateKbps * 1000;
-              encoding.scaleResolutionDownBy = 2.0;
+              encoding.scaleResolutionDownBy = 1.0;
               encoding.maxFramerate = AppConstants.previewFps;
             }
             await sender.setParameters(params);

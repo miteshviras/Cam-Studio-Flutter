@@ -25,7 +25,32 @@ class _ModeSelectionScreenState extends State<ModeSelectionScreen> {
   Widget build(BuildContext context) {
     return FScaffold(
       header: FHeader(
-        title: const Text('Cam Studio'),
+        // Brand mark matching cam-studio-web StudioHeader.
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: const Color(0xE6DC2626),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0x80EF4444)),
+                boxShadow: const [BoxShadow(color: Color(0x99450A0A), blurRadius: 12, offset: Offset(0, 4))],
+              ),
+              child: const Icon(FLucideIcons.video, size: 16, color: Color(0xFFFFFFFF)),
+            ),
+            const SizedBox(width: 10),
+            const Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(text: 'Cam', style: TextStyle(color: Color(0xFFFFFFFF))),
+                  TextSpan(text: 'Studio', style: TextStyle(color: Color(0xFFEF4444))),
+                ],
+              ),
+            ),
+          ],
+        ),
         suffixes: [
           FHeaderAction(
             icon: const Icon(FLucideIcons.circleHelp),

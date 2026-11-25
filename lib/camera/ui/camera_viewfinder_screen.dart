@@ -27,6 +27,16 @@ class _CameraViewfinderScreenState extends State<CameraViewfinderScreen> {
   void initState() {
     super.initState();
     WakelockPlus.enable();
+    widget.signalingClient.onDisconnected = () {
+      if (mounted) {
+        showFToast(
+          context: context,
+          title: const Text('Disconnected'),
+          description: const Text('Disconnected from Studio Host.'),
+        );
+        Navigator.of(context).pop();
+      }
+    };
     _sender = CameraWebRTCSender(signalingClient: widget.signalingClient);
     _initStream();
   }
@@ -41,6 +51,7 @@ class _CameraViewfinderScreenState extends State<CameraViewfinderScreen> {
 
   @override
   void dispose() {
+    widget.signalingClient.onDisconnected = null;
     WakelockPlus.disable();
     _sender.dispose();
     widget.signalingClient.disconnect();
@@ -116,7 +127,7 @@ class _CameraViewfinderScreenState extends State<CameraViewfinderScreen> {
         // Dynamic Tally Border Color & Width
         final Color tallyColor = isLive
             ? const Color(0xFFEF4444) // Bright Red for LIVE / ON AIR
-            : const Color(0xFF22C55E); // Green for STANDBY
+            : const Color(0xFF10B981); // Emerald for STANDBY (matches web)
         final double borderWidth = isLive ? 6.0 : 2.5;
 
         return FScaffold(
@@ -136,7 +147,7 @@ class _CameraViewfinderScreenState extends State<CameraViewfinderScreen> {
                 )
               else
                 Container(
-                  color: const Color(0xFF18181B),
+                  color: const Color(0xFF161922),
                   alignment: Alignment.center,
                   child: const Text('Starting camera feed...'),
                 ),
@@ -175,7 +186,7 @@ class _CameraViewfinderScreenState extends State<CameraViewfinderScreen> {
                             margin: const EdgeInsets.only(right: 6),
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: isLive ? const Color(0xFFFCA5A5) : const Color(0xFF86EFAC),
+                              color: isLive ? const Color(0xFFFCA5A5) : const Color(0xFF6EE7B7),
                             ),
                           ),
                           Text(
@@ -211,7 +222,7 @@ class _CameraViewfinderScreenState extends State<CameraViewfinderScreen> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: const Color(0xCC09090B),
+                    color: const Color(0xCC0B0D13),
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
@@ -219,7 +230,7 @@ class _CameraViewfinderScreenState extends State<CameraViewfinderScreen> {
                     style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFFF4F4F5),
+                      color: Color(0xFFE2E4EA),
                     ),
                   ),
                 ),
@@ -233,9 +244,9 @@ class _CameraViewfinderScreenState extends State<CameraViewfinderScreen> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   decoration: BoxDecoration(
-                    color: const Color(0xDD18181B),
+                    color: const Color(0xDD161922),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFF27272A)),
+                    border: Border.all(color: const Color(0xFF262B3A)),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,

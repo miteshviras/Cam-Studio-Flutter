@@ -208,9 +208,13 @@ class CameraSignalingClient extends ChangeNotifier {
 
   Future<void> disconnect() async {
     if (_isConnected && _channel != null) {
-      _channel!.sink.add(
-        const SignalMessage(type: SignalType.disconnect, payload: {}).toRawJson(),
-      );
+      try {
+        _channel!.sink.add(
+          SignalMessage.disconnect(cameraId: _deviceId).toRawJson(),
+        );
+      } catch (e) {
+        debugPrint('Error sending disconnect signal: $e');
+      }
     }
     _handleDisconnect();
   }

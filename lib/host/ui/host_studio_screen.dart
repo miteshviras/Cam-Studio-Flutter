@@ -138,12 +138,12 @@ class _HostStudioScreenState extends State<HostStudioScreen> {
                 child: Container(
                   margin: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF09090B),
+                    color: const Color(0xFF0B0D13),
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
                       color: livePeer != null
                           ? const Color(0xFFEF4444)
-                          : const Color(0xFF27272A),
+                          : const Color(0xFF262B3A),
                       width: livePeer != null ? 3.0 : 1.5,
                     ),
                   ),
@@ -236,7 +236,7 @@ class _HostStudioScreenState extends State<HostStudioScreen> {
                                   Icon(
                                     FLucideIcons.volume2,
                                     size: 14,
-                                    color: const Color(0xFF22C55E),
+                                    color: const Color(0xFF10B981),
                                   ),
                                   const SizedBox(width: 4),
                                   const Text(
@@ -244,7 +244,7 @@ class _HostStudioScreenState extends State<HostStudioScreen> {
                                     style: TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.w600,
-                                      color: Color(0xFF22C55E),
+                                      color: Color(0xFF10B981),
                                     ),
                                   ),
                                 ],
@@ -293,12 +293,12 @@ class _HostStudioScreenState extends State<HostStudioScreen> {
                           },
                           child: Container(
                             decoration: BoxDecoration(
-                              color: const Color(0xFF18181B),
+                              color: const Color(0xFF161922),
                               borderRadius: BorderRadius.circular(6),
                               border: Border.all(
                                 color: isLive
                                     ? const Color(0xFFEF4444)
-                                    : const Color(0xFF3F3F46),
+                                    : const Color(0xFF3B4358),
                                 width: isLive ? 3.0 : 1.0,
                               ),
                             ),
@@ -368,7 +368,7 @@ class _HostStudioScreenState extends State<HostStudioScreen> {
                                         child: const Icon(
                                           FLucideIcons.pencil,
                                           size: 11,
-                                          color: Color(0xFFD4D4D8),
+                                          color: Color(0xFFE2E4EA),
                                         ),
                                       ),
                                     ),
@@ -386,7 +386,7 @@ class _HostStudioScreenState extends State<HostStudioScreen> {
                                       style: TextStyle(
                                         fontSize: 10.5,
                                         fontWeight: FontWeight.w600,
-                                        color: isLive ? const Color(0xFFEF4444) : const Color(0xFFF4F4F5),
+                                        color: isLive ? const Color(0xFFEF4444) : const Color(0xFFE2E4EA),
                                         shadows: const [
                                           Shadow(color: Color(0xFF000000), blurRadius: 4),
                                         ],
@@ -402,10 +402,10 @@ class _HostStudioScreenState extends State<HostStudioScreen> {
                         // Empty Slot
                         return Container(
                           decoration: BoxDecoration(
-                            color: const Color(0xFF09090B),
+                            color: const Color(0xFF0B0D13),
                             borderRadius: BorderRadius.circular(6),
                             border: Border.all(
-                              color: const Color(0xFF27272A),
+                              color: const Color(0xFF262B3A),
                               width: 1.0,
                             ),
                           ),

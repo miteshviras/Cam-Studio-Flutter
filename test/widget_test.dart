@@ -11,7 +11,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Verify main screen and mode options exist
-    expect(find.text('Cam Studio'), findsOneWidget);
+    expect(find.text('CamStudio', findRichText: true), findsOneWidget);
     expect(find.text('Select Studio Mode'), findsOneWidget);
     expect(find.text('Director / Host'), findsOneWidget);
     expect(find.text('Camera Unit'), findsOneWidget);

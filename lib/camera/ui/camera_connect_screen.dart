@@ -6,10 +6,12 @@ import 'package:forui/forui.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/constants.dart';
+import '../../core/models/scanned_host_info.dart';
 import '../../core/permissions/permission_service.dart';
 import '../services/camera_discovery_service.dart';
 import '../services/camera_signaling_client.dart';
 import 'camera_viewfinder_screen.dart';
+import 'qr_scanner_screen.dart';
 
 class CameraConnectScreen extends StatefulWidget {
   const CameraConnectScreen({super.key});
@@ -24,6 +26,7 @@ class _CameraConnectScreenState extends State<CameraConnectScreen> {
 
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _ipController = TextEditingController();
+  final FOtpController _otpController = FOtpController();
   String _otp = '';
   final String _deviceId = const Uuid().v4();
   bool _isConnecting = false;
@@ -57,7 +60,51 @@ class _CameraConnectScreenState extends State<CameraConnectScreen> {
     _discoveryService.stopDiscovery();
     _nameController.dispose();
     _ipController.dispose();
+    _otpController.dispose();
     super.dispose();
+  }
+
+  Future<void> _openQrScanner() async {
+    final hasPerms = await PermissionService.requestCameraAndMic();
+    if (!hasPerms) {
+      if (mounted) {
+        showFToast(
+          context: context,
+          title: const Text('Camera Permission Required'),
+          description: const Text('Camera permission is required to scan QR codes.'),
+        );
+      }
+      return;
+    }
+
+    if (!mounted) return;
+    final result = await Navigator.of(context).push<ScannedHostInfo>(
+      PageRouteBuilder(
+        pageBuilder: (context, anim, secondaryAnim) => const QrScannerScreen(),
+        transitionsBuilder: (context, anim, secondaryAnim, child) =>
+            FadeTransition(opacity: anim, child: child),
+      ),
+    );
+
+    if (result != null && mounted) {
+      setState(() {
+        _ipController.text = result.fullAddress;
+        if (result.hasOtp) {
+          _otp = result.otp;
+          _otpController.text = result.otp;
+        }
+      });
+
+      showFToast(
+        context: context,
+        title: const Text('Host QR Code Scanned'),
+        description: Text('Connecting to ${result.fullAddress}...'),
+      );
+
+      if (result.hasOtp) {
+        _connect();
+      }
+    }
   }
 
   Future<void> _connect() async {
@@ -68,7 +115,7 @@ class _CameraConnectScreenState extends State<CameraConnectScreen> {
       showFToast(
         context: context,
         title: const Text('Missing Host IP'),
-        description: const Text('Please select a discovered host or enter Host IP manually.'),
+        description: const Text('Please select a discovered host, scan QR code, or enter Host IP manually.'),
       );
       return;
     }
@@ -120,7 +167,7 @@ class _CameraConnectScreenState extends State<CameraConnectScreen> {
     setState(() => _isConnecting = false);
 
     if (success) {
-      Navigator.of(context).pushReplacement(
+      Navigator.of(context).push(
         PageRouteBuilder(
           pageBuilder: (context, anim, secondaryAnim) => CameraViewfinderScreen(
             signalingClient: _signalingClient,
@@ -148,6 +195,12 @@ class _CameraConnectScreenState extends State<CameraConnectScreen> {
             onPress: () => Navigator.of(context).pop(),
           ),
         ],
+        suffixes: [
+          FHeaderAction(
+            icon: const Icon(FLucideIcons.qrCode),
+            onPress: _openQrScanner,
+          ),
+        ],
       ),
       child: SingleChildScrollView(
         child: Center(
@@ -156,6 +209,82 @@ class _CameraConnectScreenState extends State<CameraConnectScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // Quick Scan QR Code Card
+                FCard(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF10B981).withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: const Color(0xFF10B981).withValues(alpha: 0.4),
+                                ),
+                              ),
+                              child: const Icon(
+                                FLucideIcons.qrCode,
+                                color: Color(0xFF10B981),
+                                size: 22,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      const Text(
+                                        'Scan Host QR Code',
+                                        style: TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      FBadge(
+                                        variant: FBadgeVariant.primary,
+                                        child: const Text('1-TAP CONNECT'),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    'Scan the Director screen QR code to connect and stream instantly',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: context.theme.colors.mutedForeground,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FButton(
+                            variant: FButtonVariant.primary,
+                            onPress: _openQrScanner,
+                            prefix: const Icon(FLucideIcons.scanLine),
+                            child: const Text('Scan QR Code to Connect'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 16),
+
                 // Device Name Field
                 FCard(
                   child: Padding(
@@ -227,7 +356,7 @@ class _CameraConnectScreenState extends State<CameraConnectScreen> {
                               Padding(
                                 padding: const EdgeInsets.symmetric(vertical: 8),
                                 child: Text(
-                                  'Scanning local network for Host mDNS... Or enter Host IP below.',
+                                  'Scanning local network for Host mDNS... Or scan QR code above.',
                                   style: TextStyle(
                                     fontSize: 12.5,
                                     color: context.theme.colors.mutedForeground,
@@ -270,7 +399,7 @@ class _CameraConnectScreenState extends State<CameraConnectScreen> {
                             const SizedBox(height: 6),
                             FTextField(
                               control: FTextFieldControl.managed(controller: _ipController),
-                              hint: '192.168.43.1:8080',
+                              hint: '192.168.29.8:3000',
                             ),
                           ],
                         ),
@@ -301,6 +430,7 @@ class _CameraConnectScreenState extends State<CameraConnectScreen> {
                           fit: BoxFit.scaleDown,
                           child: FOtpField(
                             control: FOtpFieldControl.managed(
+                              controller: _otpController,
                               onChange: (val) {
                                 _otp = val.text;
                                 if (val.text.length == 6) {

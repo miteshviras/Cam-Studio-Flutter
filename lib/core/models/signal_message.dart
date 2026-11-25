@@ -239,4 +239,13 @@ class SignalMessage {
       payload: {},
     );
   }
+
+  static SignalMessage disconnect({String? cameraId}) {
+    return SignalMessage(
+      type: SignalType.disconnect,
+      payload: {
+        if (cameraId != null) 'cameraId': cameraId,
+      },
+    );
+  }
 }

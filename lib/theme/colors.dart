@@ -27,21 +27,22 @@ final FColors lightColors = FColors(
 final FColors darkColors = FColors(
   brightness: .dark,
   systemOverlayStyle: .light,
-  barrier: Color(0x7A000000),
-  background: Color(0xFF0A0A0A),
-  foreground: Color(0xFFFAFAFA),
-  primary: Color(0xFFE5E5E5),
-  primaryForeground: Color(0xFF171717),
-  secondary: Color(0xFF262626),
-  secondaryForeground: Color(0xFFFAFAFA),
-  muted: Color(0xFF262626),
-  mutedForeground: Color(0xFFA1A1A1),
-  destructive: Color(0xFFFF6467),
-  destructiveForeground: Color(0xFFFAFAFA),
-  error: Color(0xFFFF6467),
-  errorForeground: Color(0xFFFAFAFA),
-  card: Color(0xFF171717),
-  border: Color(0x1AFFFFFF),
+  // Studio palette mirrored from cam-studio-web (src/app/globals.css).
+  barrier: Color(0xB30B0D13),
+  background: Color(0xFF0B0D13), // studio-bg
+  foreground: Color(0xFFE2E4EA), // studio-text
+  primary: Color(0xFF10B981), // studio-standby (emerald)
+  primaryForeground: Color(0xFF022C22), // studio-standby-dark
+  secondary: Color(0xFF1D212D), // studio-surface-high
+  secondaryForeground: Color(0xFFE2E4EA),
+  muted: Color(0xFF262B3A), // studio-surface-highest
+  mutedForeground: Color(0xFF8A90A2), // studio-muted
+  destructive: Color(0xFFEF4444), // studio-live
+  destructiveForeground: Color(0xFFFFFFFF),
+  error: Color(0xFFEF4444),
+  errorForeground: Color(0xFFFFFFFF),
+  card: Color(0xFF161922), // studio-surface-card
+  border: Color(0xFF262B3A),
   extensions: const [AppColors()],
 );
 
