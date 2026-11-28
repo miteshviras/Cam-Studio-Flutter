@@ -1,0 +1,85 @@
+name: Release & Changelog
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Semantic version bump (ignored if custom_version is set)'
+        required: true
+        type: choice
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
+      custom_version:
+        description: 'Optional exact version (e.g., 1.2.0 or 1.2.0+10)'
+        required: false
+        type: string
+        default: ''
+      prerelease:
+        description: 'Mark GitHub Release as pre-release'
+        required: false
+        type: boolean
+        default: false
+      summary:
+        description: 'Optional short summary shown at top of changelog entry'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  prepare_release:
+    name: Bump Version & Update Changelog
+    runs-on: ubuntu-latest
+    outputs:
+      version_name: ${{ steps.bump.outputs.version_name }}
+      build_number: ${{ steps.bump.outputs.build_number }}
+      tag_name: ${{ steps.bump.outputs.tag_name }}
+
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Bump pubspec.yaml and CHANGELOG.md
+        id: bump
+        shell: bash
+        run: |
+          python3 .github/scripts/release_helper.py bump \
+            --bump "${{ inputs.bump }}" \
+            --custom-version "${{ inputs.custom_version }}" \
+            --summary "${{ inputs.summary }}"
+
+      - name: Commit version, update CHANGELOG, tag, and push
+        shell: bash
+        run: |
+          VERSION="${{ steps.bump.outputs.version_name }}"
+          BUILD="${{ steps.bump.outputs.build_number }}"
+          TAG="${{ steps.bump.outputs.tag_name }}"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add pubspec.yaml CHANGELOG.md
+          git commit -m "chore(release): ${TAG}+${BUILD}"
+          git tag -a "$TAG" -m "Release ${TAG} (build +${BUILD})"
+          git push origin main
+          git push origin "$TAG"
+
+  build_and_publish:
+    name: Build APK & Publish Release
+    needs: prepare_release
+    uses: ./.github/workflows/build-debug-apk.yml
+    secrets: inherit
+    with:
+      checkout_ref: ${{ needs.prepare_release.outputs.tag_name }}
+      release_tag: ${{ needs.prepare_release.outputs.tag_name }}
+      version_name: ${{ needs.prepare_release.outputs.version_name }}
+      build_number: ${{ needs.prepare_release.outputs.build_number }}
+      prerelease: ${{ inputs.prerelease }}

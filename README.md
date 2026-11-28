@@ -12,6 +12,18 @@
 
 ---
 
+## Download Android App (APK)
+
+Anyone can download the latest Android debug APK directly from GitHub Releases (no build setup required):
+
+- **Latest Debug APK (Direct Download):** [cam-studio-debug.apk (`latest-debug`)](https://github.com/miteshviras/Cam-Studio-Flutter/releases/download/latest-debug/cam-studio-debug.apk)
+- **All Versioned Releases & Release Notes:** [GitHub Releases](https://github.com/miteshviras/Cam-Studio-Flutter/releases)
+- **Version History:** [CHANGELOG.md](CHANGELOG.md)
+
+> On Android, open the downloaded `.apk` file and allow **Install unknown apps** if prompted.
+
+---
+
 ## Companion Web Switcher
 
 Looking for the desktop/browser director console with OBS Browser Source output, multi-cam layouts (`SOLO` / `PIP` / `SPLIT` / `QUAD`), visual FX, AI auto-director, and local live subtitles?
@@ -85,6 +97,15 @@ flutter run
 2. Open **Cam Studio** on your phone and tap **Join as Camera**.
 3. Scan the QR code shown in the CamStudio Web **Connect Mobile** modal (or enter the host IP/port and 6-digit PIN manually).
 4. Your phone streams straight into the web switcher's 8-channel multiview with live red/emerald tally feedback.
+
+---
+
+## Releases & Changelog Management
+
+Builds, versioning, and changelogs are automated via GitHub Actions:
+
+- **Automatic Debug APK Builds ([`build-debug-apk.yml`](.github/workflows/build-debug-apk.yml)):** Runs `flutter analyze`, `flutter test`, and `flutter build apk --debug` on pushes to `main`, PRs, and `v*` tags, uploading APK workflow artifacts and updating the `latest-debug` GitHub Release.
+- **Versioned Releases & Changelog ([`release.yml`](.github/workflows/release.yml)):** Run **Actions → Release & Changelog → Run workflow** (`patch` / `minor` / `major` or custom version) to bump `pubspec.yaml`, prepend categorized changes into [CHANGELOG.md](CHANGELOG.md), create the `vX.Y.Z` tag, and publish a GitHub Release with the downloadable APK.
 
 ---
 
