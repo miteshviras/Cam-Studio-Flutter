@@ -32,6 +32,7 @@ class HostSignalingServer extends ChangeNotifier {
   final Map<String, WebSocketChannel> _clientSockets = {};
   final Map<String, CameraPeer> _cameras = {};
   String? _liveCameraId;
+  String? _previewCameraId;
 
   OnOfferCallback? onOfferReceived;
   OnCandidateCallback? onCandidateReceived;
@@ -43,10 +44,17 @@ class HostSignalingServer extends ChangeNotifier {
   int get port => _port;
   bool get isRunning => _server != null;
   String? get liveCameraId => _liveCameraId;
+  String? get previewCameraId => _previewCameraId;
   List<CameraPeer> get cameras => _cameras.values.toList()
     ..sort((a, b) => a.slot.compareTo(b.slot));
 
   CameraPeer? getCamera(String id) => _cameras[id];
+
+  /// Generates a fresh 6-digit pairing OTP and notifies host listeners.
+  void regenerateOtp() {
+    _generateOtp();
+    notifyListeners();
+  }
 
   Future<void> start({int port = AppConstants.defaultPort}) async {
     if (_server != null) return;
@@ -63,10 +71,11 @@ class HostSignalingServer extends ChangeNotifier {
     try {
       _server = await shelf_io.serve(handler, InternetAddress.anyIPv4, _port);
     } catch (_) {
-      // Fallback port if 8080 is taken
-      _port = _port + 1;
+      // Fallback port if requested port is taken
+      _port = _port == 0 ? 0 : _port + 1;
       _server = await shelf_io.serve(handler, InternetAddress.anyIPv4, _port);
     }
+    _port = _server!.port;
 
     notifyListeners();
   }
@@ -109,7 +118,7 @@ class HostSignalingServer extends ChangeNotifier {
               break;
 
             case SignalType.disconnect:
-              if (currentCameraId != null) {
+              if (currentCameraId != null && identical(_clientSockets[currentCameraId], socket)) {
                 _removeCamera(currentCameraId!);
               }
               break;
@@ -122,12 +131,12 @@ class HostSignalingServer extends ChangeNotifier {
         }
       },
       onDone: () {
-        if (currentCameraId != null) {
+        if (currentCameraId != null && identical(_clientSockets[currentCameraId], socket)) {
           _removeCamera(currentCameraId!);
         }
       },
       onError: (_) {
-        if (currentCameraId != null) {
+        if (currentCameraId != null && identical(_clientSockets[currentCameraId], socket)) {
           _removeCamera(currentCameraId!);
         }
       },
@@ -153,7 +162,8 @@ class HostSignalingServer extends ChangeNotifier {
     }
 
     // 2. Validate Capacity (Max 8 cameras)
-    if (_cameras.length >= AppConstants.maxCameras && !_cameras.containsKey(deviceId)) {
+    final existingPeer = _cameras[deviceId];
+    if (_cameras.length >= AppConstants.maxCameras && existingPeer == null) {
       socket.sink.add(
         SignalMessage.joinResponse(
           success: false,
@@ -164,23 +174,39 @@ class HostSignalingServer extends ChangeNotifier {
       return null;
     }
 
-    // 3. Assign Available Slot (1-8)
-    final existingSlots = _cameras.values.map((c) => c.slot).toSet();
-    int assignedSlot = 1;
-    for (int i = 1; i <= AppConstants.maxCameras; i++) {
-      if (!existingSlots.contains(i)) {
-        assignedSlot = i;
-        break;
+    // 3. Assign Available Slot (1-8), preserving existing slot on reconnect
+    final int assignedSlot;
+    if (existingPeer != null) {
+      assignedSlot = existingPeer.slot;
+    } else {
+      final existingSlots = _cameras.values.map((c) => c.slot).toSet();
+      int nextSlot = 1;
+      for (int i = 1; i <= AppConstants.maxCameras; i++) {
+        if (!existingSlots.contains(i)) {
+          nextSlot = i;
+          break;
+        }
       }
+      assignedSlot = nextSlot;
+    }
+
+    // Close stale socket if this device is reconnecting
+    final previousSocket = _clientSockets[deviceId];
+    if (previousSocket != null && !identical(previousSocket, socket)) {
+      try {
+        previousSocket.sink.close();
+      } catch (_) {}
     }
 
     // 4. Register Camera
+    final isCurrentlyLive = _liveCameraId == deviceId;
     final peer = CameraPeer(
       id: deviceId,
       slot: assignedSlot,
-      name: deviceName.isEmpty ? 'CAM $assignedSlot' : deviceName,
-      isLive: false,
-      currentProfile: StreamProfileMode.preview,
+      name: deviceName.trim().isEmpty ? 'CAM $assignedSlot' : deviceName.trim(),
+      isLive: isCurrentlyLive,
+      isAudioMuted: !isCurrentlyLive,
+      currentProfile: isCurrentlyLive ? StreamProfileMode.program : StreamProfileMode.preview,
     );
 
     _clientSockets[deviceId] = socket;
@@ -228,11 +254,65 @@ class HostSignalingServer extends ChangeNotifier {
     }
   }
 
+  /// Sets or toggles the Preview (Next Up) camera slot.
+  void setPreviewCamera(String? cameraId) {
+    if (cameraId != null && (!_cameras.containsKey(cameraId) || cameraId == _liveCameraId)) {
+      return;
+    }
+    final nextPreview = (_previewCameraId == cameraId) ? null : cameraId;
+    if (_previewCameraId == nextPreview) return;
+    _previewCameraId = nextPreview;
+    notifyListeners();
+  }
+
+  /// Switches the given camera Live, or back to Standby if it is already Live.
+  void toggleLiveCamera(String cameraId) {
+    if (_liveCameraId == cameraId) {
+      setLiveCamera(null);
+    } else {
+      setLiveCamera(cameraId);
+    }
+  }
+
+  /// Cuts the armed Preview camera to Live (flip-flopping previous Live into Preview),
+  /// or advances to the next connected camera when no Preview is armed.
+  void cutPreviewToLive() {
+    final currentLive = _liveCameraId;
+    final currentPreview = _previewCameraId;
+
+    if (currentPreview != null && _cameras.containsKey(currentPreview)) {
+      setLiveCamera(currentPreview);
+      return;
+    }
+
+    CameraPeer? nextCam;
+    for (final cam in cameras) {
+      if (cam.id != currentLive) {
+        nextCam = cam;
+        break;
+      }
+    }
+
+    if (nextCam != null) {
+      setLiveCamera(nextCam.id);
+      if (currentLive != null && _cameras.containsKey(currentLive)) {
+        _previewCameraId = currentLive;
+        notifyListeners();
+      }
+    }
+  }
+
   void setLiveCamera(String? cameraId) {
+    if (cameraId != null && !_cameras.containsKey(cameraId)) return;
     if (_liveCameraId == cameraId) return;
 
     final prevLiveId = _liveCameraId;
     _liveCameraId = cameraId;
+
+    // Flip-flop: if taking the armed Preview camera live, move previous Live into Preview
+    if (cameraId != null && _previewCameraId == cameraId) {
+      _previewCameraId = prevLiveId;
+    }
 
     // Update isLive flags and stream profiles
     for (final cam in _cameras.values) {
@@ -262,6 +342,20 @@ class HostSignalingServer extends ChangeNotifier {
     _broadcastMessage(SignalMessage.tallyState(liveCameraId: cameraId));
     _broadcastCameraList();
     notifyListeners();
+  }
+
+  /// Disconnects a connected camera unit from the studio host and frees its slot.
+  Future<void> kickCamera(String cameraId) async {
+    final socket = _clientSockets[cameraId];
+    if (socket != null) {
+      try {
+        socket.sink.add(SignalMessage.disconnect(cameraId: cameraId).toRawJson());
+      } catch (_) {}
+      try {
+        await socket.sink.close();
+      } catch (_) {}
+    }
+    _removeCamera(cameraId);
   }
 
   void sendToCamera(String cameraId, SignalMessage message) {
@@ -298,6 +392,9 @@ class HostSignalingServer extends ChangeNotifier {
         _liveCameraId = null;
         _broadcastMessage(SignalMessage.tallyState(liveCameraId: null));
       }
+      if (_previewCameraId == cameraId) {
+        _previewCameraId = null;
+      }
       _broadcastCameraList();
       notifyListeners();
     }
@@ -305,14 +402,17 @@ class HostSignalingServer extends ChangeNotifier {
 
   Future<void> stop() async {
     _broadcastMessage(const SignalMessage(type: SignalType.disconnect, payload: {}));
-    for (final socket in _clientSockets.values) {
+    final sockets = List<WebSocketChannel>.from(_clientSockets.values);
+    _clientSockets.clear();
+    _cameras.clear();
+    _liveCameraId = null;
+    _previewCameraId = null;
+
+    for (final socket in sockets) {
       try {
         await socket.sink.close();
       } catch (_) {}
     }
-    _clientSockets.clear();
-    _cameras.clear();
-    _liveCameraId = null;
 
     await _server?.close(force: true);
     _server = null;

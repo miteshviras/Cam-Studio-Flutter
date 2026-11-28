@@ -244,7 +244,7 @@ class SignalMessage {
     return SignalMessage(
       type: SignalType.disconnect,
       payload: {
-        if (cameraId != null) 'cameraId': cameraId,
+        'cameraId': ?cameraId,
       },
     );
   }

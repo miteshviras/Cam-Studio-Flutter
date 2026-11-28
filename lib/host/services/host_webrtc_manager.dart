@@ -11,12 +11,23 @@ class HostWebRTCManager extends ChangeNotifier {
   final Map<String, RTCVideoRenderer> _renderers = {};
   final Map<String, List<RTCIceCandidate>> _pendingCandidates = {};
   final Set<String> _remoteDescriptionsSet = {};
+  String? _lastRoutedLiveId;
+  bool _disposed = false;
 
   HostWebRTCManager({required this.signalingServer}) {
     signalingServer.onOfferReceived = handleOffer;
     signalingServer.onCandidateReceived = handleCandidate;
     signalingServer.onPeerDisconnected = handlePeerDisconnect;
     signalingServer.onPeerJoined = handlePeerJoined;
+    signalingServer.addListener(_syncAudioRoutingWithSignaling);
+  }
+
+  void _syncAudioRoutingWithSignaling() {
+    if (_disposed) return;
+    final currentLiveId = signalingServer.liveCameraId;
+    if (currentLiveId != _lastRoutedLiveId) {
+      updateAudioRouting(currentLiveId);
+    }
   }
 
   void handlePeerJoined(String cameraId) {
@@ -57,6 +68,7 @@ class HostWebRTCManager extends ChangeNotifier {
 
       // Close previous connection if exists for this camera
       if (_peerConnections.containsKey(cameraId)) {
+        renderer.srcObject = null;
         await _peerConnections[cameraId]?.close();
         _peerConnections.remove(cameraId);
         _remoteDescriptionsSet.remove(cameraId);
@@ -182,6 +194,7 @@ class HostWebRTCManager extends ChangeNotifier {
   }
 
   void updateAudioRouting(String? liveCameraId) {
+    _lastRoutedLiveId = liveCameraId;
     for (final entry in _renderers.entries) {
       final cameraId = entry.key;
       final renderer = entry.value;
@@ -211,6 +224,8 @@ class HostWebRTCManager extends ChangeNotifier {
 
   @override
   Future<void> dispose() async {
+    _disposed = true;
+    signalingServer.removeListener(_syncAudioRoutingWithSignaling);
     _remoteDescriptionsSet.clear();
     _pendingCandidates.clear();
 

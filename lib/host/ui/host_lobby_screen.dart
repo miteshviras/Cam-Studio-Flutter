@@ -4,30 +4,56 @@ import 'package:forui/forui.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../core/constants.dart';
-import '../../core/models/camera_peer.dart';
 import '../services/host_discovery_service.dart';
 import '../services/host_signaling_server.dart';
 import '../services/host_webrtc_manager.dart';
 import 'host_studio_screen.dart';
+import 'widgets/connected_camera_card.dart';
+import 'widgets/host_dialogs.dart';
 
 class HostLobbyScreen extends StatefulWidget {
-  const HostLobbyScreen({super.key});
+  final HostSignalingServer? signalingServer;
+  final HostDiscoveryService? discoveryService;
+  final HostWebRTCManager? webrtcManager;
+  final bool autoStartServices;
+
+  const HostLobbyScreen({
+    super.key,
+    this.signalingServer,
+    this.discoveryService,
+    this.webrtcManager,
+    this.autoStartServices = true,
+  });
 
   @override
   State<HostLobbyScreen> createState() => _HostLobbyScreenState();
 }
 
 class _HostLobbyScreenState extends State<HostLobbyScreen> {
-  final HostDiscoveryService _discoveryService = HostDiscoveryService();
-  final HostSignalingServer _signalingServer = HostSignalingServer();
+  late final HostDiscoveryService _discoveryService;
+  late final HostSignalingServer _signalingServer;
   late final HostWebRTCManager _webrtcManager;
+  late final bool _ownsSignaling;
+  late final bool _ownsDiscovery;
+  late final bool _ownsWebrtc;
   bool _isInitializing = true;
 
   @override
   void initState() {
     super.initState();
-    _webrtcManager = HostWebRTCManager(signalingServer: _signalingServer);
-    _initHost();
+    _ownsDiscovery = widget.discoveryService == null;
+    _ownsSignaling = widget.signalingServer == null;
+    _ownsWebrtc = widget.webrtcManager == null;
+
+    _discoveryService = widget.discoveryService ?? HostDiscoveryService();
+    _signalingServer = widget.signalingServer ?? HostSignalingServer();
+    _webrtcManager = widget.webrtcManager ?? HostWebRTCManager(signalingServer: _signalingServer);
+
+    if (widget.autoStartServices) {
+      _initHost();
+    } else {
+      _isInitializing = false;
+    }
   }
 
   Future<void> _initHost() async {
@@ -43,78 +69,55 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
 
   @override
   void dispose() {
-    WakelockPlus.disable();
-    _discoveryService.stopBroadcast();
-    _signalingServer.stop();
-    _webrtcManager.dispose();
+    if (widget.autoStartServices) {
+      try {
+        WakelockPlus.disable();
+      } catch (_) {}
+    }
+    if (_ownsDiscovery) {
+      _discoveryService.stopBroadcast();
+    }
+    if (_ownsSignaling) {
+      _signalingServer.stop();
+    }
+    if (_ownsWebrtc) {
+      _webrtcManager.dispose();
+    }
     super.dispose();
   }
 
-  Future<void> _showRenameDialog(CameraPeer peer) async {
-    final controller = TextEditingController(text: peer.name);
-    final newName = await showFDialog<String>(
-      context: context,
-      builder: (dialogContext, style, anim) => FDialog(
-        builder: (context, style) => Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Rename Slot ${peer.slot}',
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Update the display name for this camera feed across the studio.',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: context.theme.colors.mutedForeground,
-                ),
-              ),
-              const SizedBox(height: 16),
-              FTextField(
-                control: FTextFieldControl.managed(controller: controller),
-                hint: 'e.g., Close-Up Left',
-                autofocus: true,
-              ),
-              const SizedBox(height: 20),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  FButton(
-                    variant: FButtonVariant.ghost,
-                    onPress: () => Navigator.of(dialogContext).pop(),
-                    child: const Text('Cancel'),
-                  ),
-                  const SizedBox(width: 8),
-                  FButton(
-                    onPress: () => Navigator.of(dialogContext).pop(controller.text),
-                    child: const Text('Save Name'),
-                  ),
-                ],
-              ),
-            ],
-          ),
+  void _toggleLive(String cameraId) {
+    _signalingServer.toggleLiveCamera(cameraId);
+    if (_signalingServer.liveCameraId == cameraId &&
+        _webrtcManager.getRenderer(cameraId)?.srcObject == null) {
+      _webrtcManager.requestOffer(cameraId);
+    }
+  }
+
+  void _openStudio() {
+    Navigator.of(context).push(
+      PageRouteBuilder(
+        pageBuilder: (context, anim, secondaryAnim) => HostStudioScreen(
+          signalingServer: _signalingServer,
+          discoveryService: _discoveryService,
+          webrtcManager: _webrtcManager,
         ),
+        transitionsBuilder: (context, anim, secondaryAnim, child) =>
+            FadeTransition(opacity: anim, child: child),
       ),
     );
-
-    if (newName != null && newName.trim().isNotEmpty) {
-      _signalingServer.renameCamera(peer.id, newName.trim());
-    }
   }
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: _signalingServer,
+      listenable: Listenable.merge([_signalingServer, _webrtcManager]),
       builder: (context, _) {
         final cameras = _signalingServer.cameras;
+        final liveId = _signalingServer.liveCameraId;
+        final previewId = _signalingServer.previewCameraId;
+        final livePeer = liveId != null ? _signalingServer.getCamera(liveId) : null;
+        final previewPeer = previewId != null ? _signalingServer.getCamera(previewId) : null;
         final hostIp = _signalingServer.hostIp ?? 'Detecting IP...';
         final port = _signalingServer.port;
         final otp = _signalingServer.otp;
@@ -128,11 +131,22 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
               ),
             ],
             suffixes: [
+              if (livePeer != null) ...[
+                FBadge(
+                  variant: FBadgeVariant.destructive,
+                  child: Text('LIVE: CAM ${livePeer.slot}'),
+                ),
+                const SizedBox(width: 6),
+              ],
               FBadge(
-                variant: _discoveryService.isBroadcasting
+                variant: _discoveryService.isBroadcasting || _signalingServer.isRunning
                     ? FBadgeVariant.primary
                     : FBadgeVariant.secondary,
-                child: Text(_discoveryService.isBroadcasting ? 'ONLINE' : 'OFFLINE'),
+                child: Text(
+                  _discoveryService.isBroadcasting || _signalingServer.isRunning
+                      ? 'ONLINE'
+                      : 'OFFLINE',
+                ),
               ),
             ],
           ),
@@ -149,7 +163,7 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
                           FCard(
                             child: Padding(
                               padding: const EdgeInsets.symmetric(
-                                vertical: 24,
+                                vertical: 20,
                                 horizontal: 20,
                               ),
                               child: Column(
@@ -164,7 +178,6 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
                                     ),
                                   ),
                                   const SizedBox(height: 12),
-                                  // 6-digit styled OTP boxes (wrapped in FittedBox to prevent any RenderFlex overflow on small screens)
                                   FittedBox(
                                     fit: BoxFit.scaleDown,
                                     child: Row(
@@ -196,7 +209,45 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
                                       }),
                                     ),
                                   ),
-                                  const SizedBox(height: 16),
+                                  const SizedBox(height: 12),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    alignment: WrapAlignment.center,
+                                    children: [
+                                      FButton(
+                                        variant: FButtonVariant.outline,
+                                        size: FButtonSizeVariant.xs,
+                                        mainAxisSize: MainAxisSize.min,
+                                        onPress: () {
+                                          Clipboard.setData(ClipboardData(text: otp));
+                                          showFToast(
+                                            context: context,
+                                            title: const Text('OTP Copied'),
+                                            description: Text('Pairing code $otp copied.'),
+                                          );
+                                        },
+                                        prefix: const Icon(FLucideIcons.copy, size: 13),
+                                        child: const Text('Copy OTP'),
+                                      ),
+                                      FButton(
+                                        variant: FButtonVariant.outline,
+                                        size: FButtonSizeVariant.xs,
+                                        mainAxisSize: MainAxisSize.min,
+                                        onPress: () {
+                                          _signalingServer.regenerateOtp();
+                                          showFToast(
+                                            context: context,
+                                            title: const Text('New OTP Generated'),
+                                            description: Text('New code: ${_signalingServer.otp}'),
+                                          );
+                                        },
+                                        prefix: const Icon(FLucideIcons.refreshCw, size: 13),
+                                        child: const Text('New Code'),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 10),
                                   Text(
                                     'Enter this OTP on camera phones connected to the same Wi-Fi or Hotspot.',
                                     style: TextStyle(
@@ -210,7 +261,7 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
                             ),
                           ),
 
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 12),
 
                           // Network & Connection Info
                           FCard(
@@ -249,6 +300,7 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
                                   FButton(
                                     variant: FButtonVariant.outline,
                                     size: FButtonSizeVariant.sm,
+                                    mainAxisSize: MainAxisSize.min,
                                     onPress: () {
                                       Clipboard.setData(
                                         ClipboardData(text: '$hostIp:$port'),
@@ -267,20 +319,37 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
                             ),
                           ),
 
-                          const SizedBox(height: 24),
+                          const SizedBox(height: 20),
 
                           // Connected Cameras Section Header
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text(
-                                'Connected Cameras',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  color: context.theme.colors.foreground,
+                              Expanded(
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      FLucideIcons.layoutGrid,
+                                      size: 16,
+                                      color: context.theme.colors.foreground,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Flexible(
+                                      child: Text(
+                                        'Connected Cams',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.bold,
+                                          color: context.theme.colors.foreground,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
+                              const SizedBox(width: 8),
                               FBadge(
                                 variant: cameras.isEmpty
                                     ? FBadgeVariant.secondary
@@ -289,6 +358,79 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
                               ),
                             ],
                           ),
+
+                          // Quick Live / Preview Tally Bar when cameras are connected
+                          if (cameras.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: context.theme.colors.card,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: livePeer != null
+                                      ? const Color(0xFFEF4444)
+                                      : context.theme.colors.border,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 8,
+                                    height: 8,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: livePeer != null
+                                          ? const Color(0xFFEF4444)
+                                          : const Color(0xFF10B981),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      livePeer != null
+                                          ? 'ON AIR: CAM ${livePeer.slot} • ${livePeer.name}'
+                                          : previewPeer != null
+                                          ? 'NEXT UP: CAM ${previewPeer.slot} • ${previewPeer.name}'
+                                          : 'PROGRAM STANDBY • Tap a cam to switch',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  if (previewPeer != null || livePeer != null) ...[
+                                    const SizedBox(width: 8),
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 6,
+                                      children: [
+                                        if (previewPeer != null)
+                                          FButton(
+                                            variant: FButtonVariant.destructive,
+                                            size: FButtonSizeVariant.xs,
+                                            mainAxisSize: MainAxisSize.min,
+                                            onPress: _signalingServer.cutPreviewToLive,
+                                            prefix: const Icon(FLucideIcons.arrowLeftRight, size: 13),
+                                            child: const Text('SWITCH'),
+                                          ),
+                                        if (livePeer != null)
+                                          FButton(
+                                            variant: FButtonVariant.outline,
+                                            size: FButtonSizeVariant.xs,
+                                            mainAxisSize: MainAxisSize.min,
+                                            onPress: () => _signalingServer.setLiveCamera(null),
+                                            child: const Text('Standby'),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ],
 
                           const SizedBox(height: 12),
 
@@ -328,76 +470,44 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
                           else
                             ...cameras.map((peer) {
                               return Padding(
-                                padding: const EdgeInsets.only(bottom: 8),
-                                child: FCard(
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(14),
-                                    child: Row(
-                                      children: [
-                                        FBadge(
-                                          variant: FBadgeVariant.outline,
-                                          child: Text('CAM ${peer.slot}'),
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                peer.name,
-                                                style: const TextStyle(
-                                                  fontSize: 15,
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                              ),
-                                              Text(
-                                                'ID: ${peer.id.substring(0, peer.id.length > 8 ? 8 : peer.id.length)} • Ready for Live',
-                                                style: TextStyle(
-                                                  fontSize: 12,
-                                                  color: context.theme.colors.mutedForeground,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        FButton(
-                                          variant: FButtonVariant.outline,
-                                          size: FButtonSizeVariant.sm,
-                                          onPress: () => _showRenameDialog(peer),
-                                          prefix: const Icon(FLucideIcons.pencil, size: 14),
-                                          child: const Text('Rename'),
-                                        ),
-                                      ],
-                                    ),
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: ConnectedCameraCard(
+                                  peer: peer,
+                                  renderer: _webrtcManager.getRenderer(peer.id),
+                                  isLive: peer.id == liveId,
+                                  isPreview: peer.id == previewId,
+                                  onTakeLive: () => _toggleLive(peer.id),
+                                  onTakePreview: () => _signalingServer.setPreviewCamera(peer.id),
+                                  onRename: () => showRenameCameraDialog(
+                                    context,
+                                    peer: peer,
+                                    signalingServer: _signalingServer,
+                                  ),
+                                  onDisconnect: () => showDisconnectCameraDialog(
+                                    context,
+                                    peer: peer,
+                                    signalingServer: _signalingServer,
                                   ),
                                 ),
                               );
                             }),
 
-                          const SizedBox(height: 32),
+                          const SizedBox(height: 24),
 
-                          // Open Studio Button
+                          // Open Studio Switcher Button
                           SizedBox(
                             width: double.infinity,
                             child: FButton(
-                              onPress: () {
-                                Navigator.of(context).push(
-                                  PageRouteBuilder(
-                                    pageBuilder: (context, anim, secondaryAnim) => HostStudioScreen(
-                                      signalingServer: _signalingServer,
-                                      discoveryService: _discoveryService,
-                                      webrtcManager: _webrtcManager,
-                                    ),
-                                    transitionsBuilder: (context, anim, secondaryAnim, child) =>
-                                        FadeTransition(opacity: anim, child: child),
-                                  ),
-                                );
-                              },
+                              onPress: _openStudio,
                               prefix: const Icon(FLucideIcons.clapperboard),
-                              child: Text(
-                                cameras.isEmpty
-                                    ? 'Open Studio (0 Cameras)'
-                                    : 'Open Studio (${cameras.length} Active)',
+                              child: Flexible(
+                                child: Text(
+                                  cameras.isEmpty
+                                      ? 'Open Studio (0 Cams)'
+                                      : 'Open Studio (${cameras.length} Active)',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                             ),
                           ),
