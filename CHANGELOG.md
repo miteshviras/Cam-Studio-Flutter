@@ -4,6 +4,18 @@ All notable changes to **Cam Studio (Flutter)** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-11-29 (build +2)
+
+### Added
+- **Android Screen Sharing (`CameraConnectScreen`, `CameraViewfinderScreen`, `CameraWebRTCSender`, `ScreenShareService`)**: Added **Camera / Screen Share** source selection before joining and live mid-session switching via `replaceTrack()` (including mic audio toggle, self-mirror-free broadcast screen card, `SOURCE_TYPE_UPDATE` signaling, and `SCREEN` badge / `contain` framing in `ConnectedCameraCard`).
+- **Android MediaProjection Foreground Service (`ScreenShareForegroundService.kt`, `MainActivity.kt`, `AndroidManifest.xml`)**: Added a dedicated `foregroundServiceType="mediaProjection"` service synchronized via `MethodChannel` after user consent so Android 10–15+ screen sharing remains active when switching to other apps in the background.
+- **Host Network Discovery & Diagnostics**: Broadcast preferred `hostIp` in Bonsoir TXT attributes and display alternate local LAN addresses in Host Lobby and Pairing Info dialogs.
+
+### Fixed
+- **Wi-Fi / Hotspot IP Prioritization (`NetworkUtils`)**: Prioritize Wi-Fi and hotspot interfaces (`wlan*`, `ap*`, `swlan*`, `en*`, `eth*`) over cellular (`rmnet*`/`ccmni*`), VPN (`tun*`), and virtual/WSL adapters (`vEthernet`).
+- **Same-Subnet mDNS Resolution (`CameraDiscoveryService`)**: Select the host IPv4 address on the phone's Wi-Fi subnet instead of taking the first address (e.g., IPv6 or WSL virtual adapters) and handle `BonsoirDiscoveryServiceUpdatedEvent`.
+- **Android App Name**: Updated Android launcher label to **Cam Studio** (`android:label="Cam Studio"`).
+
 ## [1.0.0] - 2026-11-29 (build +1)
 
 ### Features
