@@ -4,6 +4,7 @@ enum SignalType {
   joinRequest,
   joinResponse,
   renameDevice,
+  sourceTypeUpdate,
   webrtcOffer,
   webrtcAnswer,
   iceCandidate,
@@ -22,6 +23,8 @@ enum SignalType {
         return SignalType.joinResponse;
       case 'RENAME_DEVICE':
         return SignalType.renameDevice;
+      case 'SOURCE_TYPE_UPDATE':
+        return SignalType.sourceTypeUpdate;
       case 'WEBRTC_OFFER':
         return SignalType.webrtcOffer;
       case 'WEBRTC_ANSWER':
@@ -51,6 +54,8 @@ enum SignalType {
         return 'JOIN_RESPONSE';
       case SignalType.renameDevice:
         return 'RENAME_DEVICE';
+      case SignalType.sourceTypeUpdate:
+        return 'SOURCE_TYPE_UPDATE';
       case SignalType.webrtcOffer:
         return 'WEBRTC_OFFER';
       case SignalType.webrtcAnswer:
@@ -110,6 +115,7 @@ class SignalMessage {
     required String otp,
     required String deviceId,
     required String deviceName,
+    String sourceType = 'camera',
   }) {
     return SignalMessage(
       type: SignalType.joinRequest,
@@ -117,6 +123,20 @@ class SignalMessage {
         'otp': otp,
         'deviceId': deviceId,
         'deviceName': deviceName,
+        'sourceType': sourceType,
+      },
+    );
+  }
+
+  static SignalMessage sourceTypeUpdate({
+    required String cameraId,
+    required String sourceType,
+  }) {
+    return SignalMessage(
+      type: SignalType.sourceTypeUpdate,
+      payload: {
+        'cameraId': cameraId,
+        'sourceType': sourceType,
       },
     );
   }

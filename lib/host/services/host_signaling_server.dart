@@ -27,6 +27,7 @@ class HostSignalingServer extends ChangeNotifier {
   HttpServer? _server;
   String _otp = '';
   String? _hostIp;
+  List<String> _localIps = const [];
   int _port = AppConstants.defaultPort;
 
   final Map<String, WebSocketChannel> _clientSockets = {};
@@ -41,6 +42,7 @@ class HostSignalingServer extends ChangeNotifier {
 
   String get otp => _otp;
   String? get hostIp => _hostIp;
+  List<String> get localIps => List.unmodifiable(_localIps);
   int get port => _port;
   bool get isRunning => _server != null;
   String? get liveCameraId => _liveCameraId;
@@ -61,7 +63,8 @@ class HostSignalingServer extends ChangeNotifier {
 
     _port = port;
     _generateOtp();
-    _hostIp = await NetworkUtils.getLocalIpAddress();
+    _localIps = await NetworkUtils.getLocalIpAddresses();
+    _hostIp = _localIps.firstOrNull;
 
     final handler = webSocketHandler(
       (WebSocketChannel webSocket, _) => _handleClientConnection(webSocket),
@@ -100,6 +103,16 @@ class HostSignalingServer extends ChangeNotifier {
 
             case SignalType.renameDevice:
               _processRenameDevice(signal.payload);
+              break;
+
+            case SignalType.sourceTypeUpdate:
+              final targetId = signal.payload['cameraId'] as String? ?? currentCameraId;
+              final nextType = signal.payload['sourceType'] == 'screen' ? 'screen' : 'camera';
+              if (targetId != null && _cameras.containsKey(targetId)) {
+                _cameras[targetId]!.sourceType = nextType;
+                _broadcastCameraList();
+                notifyListeners();
+              }
               break;
 
             case SignalType.webrtcOffer:
@@ -148,6 +161,7 @@ class HostSignalingServer extends ChangeNotifier {
     final clientOtp = payload['otp'] as String? ?? '';
     final deviceId = payload['deviceId'] as String? ?? '';
     final deviceName = payload['deviceName'] as String? ?? 'Camera';
+    final sourceType = payload['sourceType'] == 'screen' ? 'screen' : 'camera';
 
     // 1. Validate OTP
     if (clientOtp.trim() != _otp.trim()) {
@@ -204,6 +218,7 @@ class HostSignalingServer extends ChangeNotifier {
       id: deviceId,
       slot: assignedSlot,
       name: deviceName.trim().isEmpty ? 'CAM $assignedSlot' : deviceName.trim(),
+      sourceType: sourceType,
       isLive: isCurrentlyLive,
       isAudioMuted: !isCurrentlyLive,
       currentProfile: isCurrentlyLive ? StreamProfileMode.program : StreamProfileMode.preview,

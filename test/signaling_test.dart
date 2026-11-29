@@ -59,9 +59,19 @@ void main() {
         otp: '123456',
         deviceId: 'device-1',
         deviceName: 'Pixel 8',
+        sourceType: 'screen',
       );
       expect(join.type, SignalType.joinRequest);
       expect(join.payload['otp'], '123456');
+      expect(join.payload['sourceType'], 'screen');
+
+      final srcUpdate = SignalMessage.sourceTypeUpdate(
+        cameraId: 'device-1',
+        sourceType: 'screen',
+      );
+      expect(srcUpdate.type, SignalType.sourceTypeUpdate);
+      expect(srcUpdate.type.toWireString(), 'SOURCE_TYPE_UPDATE');
+      expect(SignalMessage.fromRawJson(srcUpdate.toRawJson()).payload['sourceType'], 'screen');
 
       final response = SignalMessage.joinResponse(
         success: true,
@@ -192,6 +202,23 @@ void main() {
       }
       expect(server.otp.length, 6);
       expect(changed, isTrue);
+    });
+
+    test('tracks sourceType updates from camera to screen', () async {
+      final cam = await _connectCamera(server, deviceId: 'cam-screen', deviceName: 'Phone');
+      addTearDown(() async => await cam.channel.sink.close());
+
+      expect(server.getCamera('cam-screen')!.sourceType, 'camera');
+
+      cam.channel.sink.add(
+        SignalMessage.sourceTypeUpdate(
+          cameraId: 'cam-screen',
+          sourceType: 'screen',
+        ).toRawJson(),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(server.getCamera('cam-screen')!.sourceType, 'screen');
     });
   });
 }

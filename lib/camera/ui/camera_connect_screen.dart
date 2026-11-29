@@ -30,6 +30,8 @@ class _CameraConnectScreenState extends State<CameraConnectScreen> {
   String _otp = '';
   final String _deviceId = const Uuid().v4();
   bool _isConnecting = false;
+  bool _isScreenMode = false;
+  String _defaultDeviceName = 'Camera';
 
   @override
   void initState() {
@@ -51,10 +53,26 @@ class _CameraConnectScreenState extends State<CameraConnectScreen> {
         final info = await deviceInfo.iosInfo;
         name = info.name;
       }
-      _nameController.text = name;
+      _defaultDeviceName = name;
+      _nameController.text = _isScreenMode ? '$name Screen' : name;
     } catch (_) {
-      _nameController.text = 'Camera';
+      _defaultDeviceName = 'Camera';
+      _nameController.text = _isScreenMode ? 'Camera Screen' : 'Camera';
     }
+  }
+
+  void _selectSourceMode(bool useScreen) {
+    if (_isScreenMode == useScreen) return;
+    final current = _nameController.text.trim();
+    final wasDefault = current.isEmpty ||
+        current == _defaultDeviceName ||
+        current == '$_defaultDeviceName Screen';
+    setState(() {
+      _isScreenMode = useScreen;
+      if (wasDefault) {
+        _nameController.text = useScreen ? '$_defaultDeviceName Screen' : _defaultDeviceName;
+      }
+    });
   }
 
   @override
@@ -134,17 +152,21 @@ class _CameraConnectScreenState extends State<CameraConnectScreen> {
     setState(() => _isConnecting = true);
 
     // 1. Permissions check
-    final hasPerms = await PermissionService.requestCameraAndMic();
-    if (!hasPerms) {
-      if (mounted) {
-        setState(() => _isConnecting = false);
-        showFToast(
-          context: context,
-          title: const Text('Permissions Required'),
-          description: const Text('Camera and microphone permissions are required to stream.'),
-        );
+    if (_isScreenMode) {
+      await PermissionService.requestScreenSharePermissions();
+    } else {
+      final hasPerms = await PermissionService.requestCameraAndMic();
+      if (!hasPerms) {
+        if (mounted) {
+          setState(() => _isConnecting = false);
+          showFToast(
+            context: context,
+            title: const Text('Permissions Required'),
+            description: const Text('Camera and microphone permissions are required to stream.'),
+          );
+        }
+        return;
       }
-      return;
     }
 
     // 2. Parse Host & Port
@@ -162,7 +184,10 @@ class _CameraConnectScreenState extends State<CameraConnectScreen> {
       port: port,
       otp: _otp,
       deviceId: _deviceId,
-      deviceName: _nameController.text.trim().isEmpty ? 'Camera' : _nameController.text.trim(),
+      deviceName: _nameController.text.trim().isEmpty
+          ? (_isScreenMode ? 'Screen Share' : 'Camera')
+          : _nameController.text.trim(),
+      sourceType: _isScreenMode ? 'screen' : 'camera',
     );
 
     if (!mounted) return;
@@ -173,6 +198,7 @@ class _CameraConnectScreenState extends State<CameraConnectScreen> {
         PageRouteBuilder(
           pageBuilder: (context, anim, secondaryAnim) => CameraViewfinderScreen(
             signalingClient: _signalingClient,
+            startWithScreen: _isScreenMode,
           ),
           transitionsBuilder: (context, anim, secondaryAnim, child) =>
               FadeTransition(opacity: anim, child: child),
@@ -287,6 +313,64 @@ class _CameraConnectScreenState extends State<CameraConnectScreen> {
 
                 const SizedBox(height: 16),
 
+                // Source Type Card (Camera vs Screen Share)
+                FCard(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Source Input',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: context.theme.colors.foreground,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: FButton(
+                                variant: !_isScreenMode
+                                    ? FButtonVariant.primary
+                                    : FButtonVariant.outline,
+                                onPress: () => _selectSourceMode(false),
+                                prefix: const Icon(FLucideIcons.camera, size: 16),
+                                child: const Text('Camera'),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: FButton(
+                                variant: _isScreenMode
+                                    ? FButtonVariant.primary
+                                    : FButtonVariant.outline,
+                                onPress: () => _selectSourceMode(true),
+                                prefix: const Icon(FLucideIcons.screenShare, size: 16),
+                                child: const Text('Screen Share'),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          _isScreenMode
+                              ? 'Streams your Android display, apps, or slides live. You can toggle back to Camera anytime.'
+                              : 'Streams live rear or front phone camera with audio.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: context.theme.colors.mutedForeground,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 16),
+
                 // Device Name Field
                 FCard(
                   child: Padding(
@@ -295,7 +379,7 @@ class _CameraConnectScreenState extends State<CameraConnectScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Camera Name',
+                          _isScreenMode ? 'Screen Share Name' : 'Camera Name',
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
@@ -305,7 +389,7 @@ class _CameraConnectScreenState extends State<CameraConnectScreen> {
                         const SizedBox(height: 8),
                         FTextField(
                           control: FTextFieldControl.managed(controller: _nameController),
-                          hint: 'e.g., iPhone 15 Wide',
+                          hint: _isScreenMode ? 'e.g., Pixel 8 Screen' : 'e.g., iPhone 15 Wide',
                         ),
                       ],
                     ),

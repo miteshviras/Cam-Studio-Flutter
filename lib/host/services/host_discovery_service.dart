@@ -8,7 +8,10 @@ class HostDiscoveryService {
 
   bool get isBroadcasting => _isBroadcasting;
 
-  Future<void> startBroadcast({int port = AppConstants.defaultPort}) async {
+  Future<void> startBroadcast({
+    int port = AppConstants.defaultPort,
+    String? hostIp,
+  }) async {
     if (_isBroadcasting) return;
 
     try {
@@ -16,6 +19,10 @@ class HostDiscoveryService {
         name: AppConstants.bonsoirServiceName,
         type: AppConstants.bonsoirServiceType,
         port: port,
+        attributes: {
+          ...BonsoirService.defaultAttributes,
+          'hostIp': ?hostIp,
+        },
       );
 
       _broadcast = BonsoirBroadcast(service: service);

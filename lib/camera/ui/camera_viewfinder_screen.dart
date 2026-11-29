@@ -9,10 +9,12 @@ import '../services/camera_webrtc_sender.dart';
 
 class CameraViewfinderScreen extends StatefulWidget {
   final CameraSignalingClient signalingClient;
+  final bool startWithScreen;
 
   const CameraViewfinderScreen({
     super.key,
     required this.signalingClient,
+    this.startWithScreen = false,
   });
 
   @override
@@ -38,12 +40,23 @@ class _CameraViewfinderScreenState extends State<CameraViewfinderScreen> {
       }
     };
     _sender = CameraWebRTCSender(signalingClient: widget.signalingClient);
+    _sender.onScreenShareEnded = () {
+      if (mounted) {
+        showFToast(
+          context: context,
+          title: const Text('Screen Share Stopped'),
+          description: const Text('Tap Screen to share again or switch to Camera.'),
+        );
+      }
+    };
     _initStream();
   }
 
   Future<void> _initStream() async {
-    await _sender.initialize();
-    await _sender.startStreaming();
+    final started = await _sender.initialize(startWithScreen: widget.startWithScreen);
+    if (started) {
+      await _sender.startStreaming();
+    }
     if (mounted) {
       setState(() => _isReady = true);
     }
@@ -52,6 +65,7 @@ class _CameraViewfinderScreenState extends State<CameraViewfinderScreen> {
   @override
   void dispose() {
     widget.signalingClient.onDisconnected = null;
+    _sender.onScreenShareEnded = null;
     WakelockPlus.disable();
     _sender.dispose();
     widget.signalingClient.disconnect();
@@ -70,7 +84,7 @@ class _CameraViewfinderScreenState extends State<CameraViewfinderScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Rename This Camera',
+                'Rename This Source',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 6),
@@ -117,17 +131,21 @@ class _CameraViewfinderScreenState extends State<CameraViewfinderScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: widget.signalingClient,
+      listenable: Listenable.merge([widget.signalingClient, _sender]),
       builder: (context, _) {
         final isLive = widget.signalingClient.isLive;
         final slot = widget.signalingClient.slot ?? 1;
         final name = widget.signalingClient.deviceName;
         final profile = widget.signalingClient.currentProfile;
+        final isScreen = _sender.isScreenSharing;
+        final hasFeed = _sender.hasVideoFeed;
 
         // Dynamic Tally Border Color & Width
         final Color tallyColor = isLive
             ? const Color(0xFFEF4444) // Bright Red for LIVE / ON AIR
-            : const Color(0xFF10B981); // Emerald for STANDBY (matches web)
+            : isScreen
+            ? const Color(0xFF8B5CF6) // Violet accent while broadcasting screen
+            : const Color(0xFF10B981); // Emerald for STANDBY
         final double borderWidth = isLive ? 6.0 : 2.5;
 
         return FScaffold(
@@ -135,21 +153,35 @@ class _CameraViewfinderScreenState extends State<CameraViewfinderScreen> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // 1. Camera Video Feed
-              if (_isReady)
-                ListenableBuilder(
-                  listenable: _sender,
-                  builder: (context, _) => RTCVideoView(
-                    _sender.localRenderer,
-                    mirror: _sender.isFrontCamera,
-                    objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
-                  ),
-                )
-              else
+              // 1. Video Viewfinder (Camera) or Non-Mirroring Screen Broadcast Slate
+              if (!_isReady)
                 Container(
                   color: const Color(0xFF161922),
                   alignment: Alignment.center,
-                  child: const Text('Starting camera feed...'),
+                  child: Text(
+                    widget.startWithScreen
+                        ? 'Requesting screen share permission...'
+                        : 'Starting camera feed...',
+                  ),
+                )
+              else if (isScreen && hasFeed)
+                _ScreenBroadcastStage(
+                  slot: slot,
+                  isLive: isLive,
+                  isMuted: _sender.isAudioMuted,
+                )
+              else if (hasFeed)
+                RTCVideoView(
+                  _sender.localRenderer,
+                  mirror: _sender.isFrontCamera,
+                  objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+                )
+              else
+                _MissingSourceStage(
+                  message: _sender.statusMessage ?? 'Capture stopped.',
+                  isSwitching: _sender.isSwitchingSource,
+                  onShareScreen: () => _sender.switchToScreenShare(),
+                  onUseCamera: () => _sender.switchToCamera(),
                 ),
 
               // 2. Real-time Tally Border Frame
@@ -172,7 +204,6 @@ class _CameraViewfinderScreenState extends State<CameraViewfinderScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    // Tally status badge
                     FBadge(
                       variant: isLive
                           ? FBadgeVariant.destructive
@@ -186,18 +217,22 @@ class _CameraViewfinderScreenState extends State<CameraViewfinderScreen> {
                             margin: const EdgeInsets.only(right: 6),
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: isLive ? const Color(0xFFFCA5A5) : const Color(0xFF6EE7B7),
+                              color: isLive
+                                  ? const Color(0xFFFCA5A5)
+                                  : isScreen
+                                  ? const Color(0xFFC4B5FD)
+                                  : const Color(0xFF6EE7B7),
                             ),
                           ),
                           Text(
-                            isLive ? 'LIVE • ON AIR' : 'STANDBY',
+                            isLive
+                                ? (isScreen ? 'LIVE • SCREEN' : 'LIVE • ON AIR')
+                                : (isScreen ? 'SCREEN SHARE' : 'STANDBY'),
                             style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                         ],
                       ),
                     ),
-
-                    // Slot and Profile Badge
                     Row(
                       children: [
                         FBadge(
@@ -215,7 +250,7 @@ class _CameraViewfinderScreenState extends State<CameraViewfinderScreen> {
                 ),
               ),
 
-              // 4. Center Name Tag
+              // 4. Name Tag
               Positioned(
                 top: 72,
                 left: 16,
@@ -226,7 +261,7 @@ class _CameraViewfinderScreenState extends State<CameraViewfinderScreen> {
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
-                    name.isEmpty ? 'Camera $slot' : name,
+                    name.isEmpty ? 'CAM $slot' : name,
                     style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
@@ -242,41 +277,69 @@ class _CameraViewfinderScreenState extends State<CameraViewfinderScreen> {
                 left: 16,
                 right: 16,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                   decoration: BoxDecoration(
                     color: const Color(0xDD161922),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: const Color(0xFF262B3A)),
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceEvenly,
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
-                      // Flip Camera
+                      if (!isScreen && hasFeed)
+                        FButton(
+                          variant: FButtonVariant.outline,
+                          size: FButtonSizeVariant.sm,
+                          onPress: () => _sender.switchCamera(),
+                          prefix: const Icon(FLucideIcons.camera, size: 15),
+                          child: const Text('Flip'),
+                        ),
                       FButton(
-                        variant: FButtonVariant.outline,
+                        variant: isScreen ? FButtonVariant.primary : FButtonVariant.outline,
                         size: FButtonSizeVariant.sm,
-                        onPress: () => _sender.switchCamera(),
-                        prefix: const Icon(FLucideIcons.camera, size: 16),
-                        child: const Text('Flip'),
+                        onPress: _sender.isSwitchingSource
+                            ? null
+                            : () {
+                                if (isScreen) {
+                                  _sender.switchToCamera();
+                                } else {
+                                  _sender.switchToScreenShare();
+                                }
+                              },
+                        prefix: Icon(
+                          isScreen ? FLucideIcons.camera : FLucideIcons.screenShare,
+                          size: 15,
+                        ),
+                        child: Text(isScreen ? 'Camera' : 'Screen'),
                       ),
-
-                      // Rename Camera
+                      FButton(
+                        variant: _sender.isAudioMuted
+                            ? FButtonVariant.destructive
+                            : FButtonVariant.outline,
+                        size: FButtonSizeVariant.sm,
+                        onPress: () => _sender.toggleMute(),
+                        prefix: Icon(
+                          _sender.isAudioMuted ? FLucideIcons.micOff : FLucideIcons.mic,
+                          size: 15,
+                        ),
+                        child: Text(_sender.isAudioMuted ? 'Muted' : 'Mic'),
+                      ),
                       FButton(
                         variant: FButtonVariant.outline,
                         size: FButtonSizeVariant.sm,
                         onPress: _showRenameDialog,
-                        prefix: const Icon(FLucideIcons.pencil, size: 16),
+                        prefix: const Icon(FLucideIcons.pencil, size: 15),
                         child: const Text('Rename'),
                       ),
-
-                      // Disconnect
                       FButton(
                         variant: FButtonVariant.destructive,
                         size: FButtonSizeVariant.sm,
                         onPress: () {
                           Navigator.of(context).pop();
                         },
-                        prefix: const Icon(FLucideIcons.power, size: 16),
+                        prefix: const Icon(FLucideIcons.power, size: 15),
                         child: const Text('Leave'),
                       ),
                     ],
@@ -287,6 +350,141 @@ class _CameraViewfinderScreenState extends State<CameraViewfinderScreen> {
           ),
         );
       },
+    );
+  }
+}
+
+class _ScreenBroadcastStage extends StatelessWidget {
+  final int slot;
+  final bool isLive;
+  final bool isMuted;
+
+  const _ScreenBroadcastStage({
+    required this.slot,
+    required this.isLive,
+    required this.isMuted,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = isLive ? const Color(0xFFEF4444) : const Color(0xFF8B5CF6);
+    return Container(
+      color: const Color(0xFF0B0D13),
+      padding: const EdgeInsets.symmetric(horizontal: 28),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: accent.withValues(alpha: 0.16),
+                  border: Border.all(color: accent.withValues(alpha: 0.55), width: 2),
+                ),
+                child: Icon(FLucideIcons.screenShare, size: 32, color: accent),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                isLive ? 'BROADCASTING PHONE SCREEN' : 'SCREEN SHARE ACTIVE (CAM $slot)',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.6,
+                  color: Color(0xFFE2E4EA),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'You can switch to another app, browser, or presentation — your display continues streaming in the background.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.45,
+                  color: context.theme.colors.mutedForeground,
+                ),
+              ),
+              const SizedBox(height: 14),
+              FBadge(
+                variant: isMuted ? FBadgeVariant.secondary : FBadgeVariant.outline,
+                child: Text(isMuted ? 'Mic Muted' : 'Mic Audio Active'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MissingSourceStage extends StatelessWidget {
+  final String message;
+  final bool isSwitching;
+  final VoidCallback onShareScreen;
+  final VoidCallback onUseCamera;
+
+  const _MissingSourceStage({
+    required this.message,
+    required this.isSwitching,
+    required this.onShareScreen,
+    required this.onUseCamera,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: const Color(0xFF0B0D13),
+      padding: const EdgeInsets.symmetric(horizontal: 28),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 340),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                FLucideIcons.screenShare,
+                size: 44,
+                color: context.theme.colors.mutedForeground,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFFE2E4EA),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  FButton(
+                    variant: FButtonVariant.primary,
+                    size: FButtonSizeVariant.sm,
+                    onPress: isSwitching ? null : onShareScreen,
+                    prefix: const Icon(FLucideIcons.screenShare, size: 15),
+                    child: const Text('Share Screen'),
+                  ),
+                  const SizedBox(width: 10),
+                  FButton(
+                    variant: FButtonVariant.outline,
+                    size: FButtonSizeVariant.sm,
+                    onPress: isSwitching ? null : onUseCamera,
+                    prefix: const Icon(FLucideIcons.camera, size: 15),
+                    child: const Text('Use Camera'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

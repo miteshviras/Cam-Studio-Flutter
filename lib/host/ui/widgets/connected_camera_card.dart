@@ -91,7 +91,9 @@ class ConnectedCameraCard extends StatelessWidget {
                         if (hasStream)
                           RTCVideoView(
                             renderer!,
-                            objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+                            objectFit: peer.sourceType == 'screen'
+                                ? RTCVideoViewObjectFit.RTCVideoViewObjectFitContain
+                                : RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
                           )
                         else
                           Center(
@@ -177,6 +179,8 @@ class ConnectedCameraCard extends StatelessWidget {
                                   ? 'LIVE'
                                   : isPreview
                                   ? 'PVW'
+                                  : peer.sourceType == 'screen'
+                                  ? 'SCREEN'
                                   : 'STANDBY',
                             ),
                           ),

@@ -11,6 +11,7 @@ class CameraSignalingClient extends ChangeNotifier {
 
   String? _deviceId;
   String _deviceName = '';
+  String _sourceType = 'camera';
   int? _slot;
   bool _isConnected = false;
   bool _isLive = false;
@@ -26,6 +27,7 @@ class CameraSignalingClient extends ChangeNotifier {
 
   String? get deviceId => _deviceId;
   String get deviceName => _deviceName;
+  String get sourceType => _sourceType;
   int? get slot => _slot;
   bool get isConnected => _isConnected;
   bool get isLive => _isLive;
@@ -37,9 +39,11 @@ class CameraSignalingClient extends ChangeNotifier {
     required String otp,
     required String deviceId,
     required String deviceName,
+    String sourceType = 'camera',
   }) async {
     _deviceId = deviceId;
     _deviceName = deviceName;
+    _sourceType = sourceType == 'screen' ? 'screen' : 'camera';
 
     final completer = Completer<bool>();
 
@@ -75,6 +79,7 @@ class CameraSignalingClient extends ChangeNotifier {
           otp: otp,
           deviceId: deviceId,
           deviceName: deviceName,
+          sourceType: _sourceType,
         ).toRawJson(),
       );
 
@@ -191,6 +196,19 @@ class CameraSignalingClient extends ChangeNotifier {
       SignalMessage.renameDevice(
         cameraId: _deviceId!,
         newName: newName,
+      ).toRawJson(),
+    );
+  }
+
+  void sendSourceType(String sourceType) {
+    final normalized = sourceType == 'screen' ? 'screen' : 'camera';
+    _sourceType = normalized;
+    notifyListeners();
+    if (!_isConnected || _channel == null || _deviceId == null) return;
+    _channel!.sink.add(
+      SignalMessage.sourceTypeUpdate(
+        cameraId: _deviceId!,
+        sourceType: normalized,
       ).toRawJson(),
     );
   }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:bonsoir/bonsoir.dart';
 import 'package:flutter/foundation.dart';
 import '../../core/constants.dart';
+import '../../core/network/network_utils.dart';
 
 class DiscoveredHost {
   final String name;
@@ -21,6 +22,7 @@ class CameraDiscoveryService extends ChangeNotifier {
   BonsoirDiscovery? _discovery;
   StreamSubscription<BonsoirDiscoveryEvent>? _subscription;
   bool _isSearching = false;
+  String? _localIp;
 
   final Map<String, DiscoveredHost> _discoveredHosts = {};
 
@@ -34,6 +36,7 @@ class CameraDiscoveryService extends ChangeNotifier {
     notifyListeners();
 
     try {
+      _localIp = await NetworkUtils.getLocalIpAddress();
       _discovery = BonsoirDiscovery(type: AppConstants.bonsoirServiceType);
       await _discovery!.initialize();
 
@@ -43,17 +46,9 @@ class CameraDiscoveryService extends ChangeNotifier {
             _discovery!.serviceResolver.resolveService(event.service);
           } catch (_) {}
         } else if (event is BonsoirDiscoveryServiceResolvedEvent) {
-          final service = event.service;
-          final hostIp = service.hostAddress;
-          if (hostIp != null) {
-            final host = DiscoveredHost(
-              name: service.name,
-              host: hostIp,
-              port: service.port,
-            );
-            _discoveredHosts[service.name] = host;
-            notifyListeners();
-          }
+          _recordService(event.service);
+        } else if (event is BonsoirDiscoveryServiceUpdatedEvent) {
+          _recordService(event.service);
         } else if (event is BonsoirDiscoveryServiceLostEvent) {
           _discoveredHosts.remove(event.service.name);
           notifyListeners();
@@ -66,6 +61,22 @@ class CameraDiscoveryService extends ChangeNotifier {
     } catch (e) {
       _isSearching = false;
       debugPrint('Bonsoir camera discovery error: $e');
+    }
+  }
+
+  void _recordService(BonsoirService service) {
+    final bestIp = NetworkUtils.selectBestHostAddress(
+      service.hostAddresses,
+      localIp: _localIp,
+      preferredTxtIp: service.attributes['hostIp'],
+    );
+    if (bestIp != null && service.port > 0) {
+      _discoveredHosts[service.name] = DiscoveredHost(
+        name: service.name,
+        host: bestIp,
+        port: service.port,
+      );
+      notifyListeners();
     }
   }
 

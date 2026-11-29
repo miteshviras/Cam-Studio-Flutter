@@ -60,7 +60,10 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
     try {
       await WakelockPlus.enable();
       await _signalingServer.start();
-      await _discoveryService.startBroadcast(port: _signalingServer.port);
+      await _discoveryService.startBroadcast(
+        port: _signalingServer.port,
+        hostIp: _signalingServer.hostIp,
+      );
     } catch (_) {}
     if (mounted) {
       setState(() => _isInitializing = false);
@@ -119,6 +122,7 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
         final livePeer = liveId != null ? _signalingServer.getCamera(liveId) : null;
         final previewPeer = previewId != null ? _signalingServer.getCamera(previewId) : null;
         final hostIp = _signalingServer.hostIp ?? 'Detecting IP...';
+        final altIps = _signalingServer.localIps.skip(1).toList();
         final port = _signalingServer.port;
         final otp = _signalingServer.otp;
 
@@ -294,6 +298,17 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
                                             fontFamily: 'monospace',
                                           ),
                                         ),
+                                        if (altIps.isNotEmpty)
+                                          Text(
+                                            'Alt: ${altIps.map((ip) => '$ip:$port').join(', ')}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontFamily: 'monospace',
+                                              color: context.theme.colors.mutedForeground,
+                                            ),
+                                          ),
                                       ],
                                     ),
                                   ),

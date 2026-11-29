@@ -149,6 +149,7 @@ Future<void> showPairingInfoDialog(
         builder: (context, _) {
           final otp = signalingServer.otp;
           final hostIp = signalingServer.hostIp ?? 'Detecting IP...';
+          final altIps = signalingServer.localIps.skip(1).toList();
           final address = '$hostIp:${signalingServer.port}';
 
           return Padding(
@@ -302,6 +303,17 @@ Future<void> showPairingInfoDialog(
                                 fontFamily: 'monospace',
                               ),
                             ),
+                            if (altIps.isNotEmpty)
+                              Text(
+                                'Alt: ${altIps.map((ip) => '$ip:${signalingServer.port}').join(', ')}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontFamily: 'monospace',
+                                  color: context.theme.colors.mutedForeground,
+                                ),
+                              ),
                           ],
                         ),
                       ),
