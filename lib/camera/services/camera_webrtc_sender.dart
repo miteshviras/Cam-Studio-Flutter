@@ -319,7 +319,9 @@ class CameraWebRTCSender extends ChangeNotifier {
     }
     if (_audioStream != null) {
       for (final track in _audioStream!.getAudioTracks()) {
-        await _peerConnection!.addTrack(track, _audioStream!);
+        // Same stream id as the video: the receiver then gets one A/V stream (lip-synced),
+        // not a video-only and an audio-only stream where only one reaches the studio.
+        await _peerConnection!.addTrack(track, _videoStream ?? _audioStream!);
       }
     }
   }
